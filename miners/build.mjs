@@ -4,10 +4,10 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
-const file = path => new URL(path,import.meta.url);
-const text = path => readFileSync(file(path),'utf8').replaceAll('\r\n','\n').trim();
-const pin = x => createHash('sha256').update(x).digest('base64');
-const binary = path => readFileSync(file(path)).toString('base64');
+const file = (path) => new URL(path,import.meta.url);
+const text = (path) => readFileSync(file(path),'utf8').replaceAll('\r\n','\n').trim();
+const pin = (x) => createHash('sha256').update(x).digest('base64');
+const binary = (path) => readFileSync(file(path)).toString('base64');
 const {outputFiles} = await build({plugins:[qrBundle],entryPoints:[fileURLToPath(file('phone.js'))],bundle:true,
   platform:'browser',format:'iife',target:'es2020',minify:true,write:false,legalComments:'inline'});
 const js = outputFiles[0].text.trim().replace(/<\/script/gi,'<\\/script');

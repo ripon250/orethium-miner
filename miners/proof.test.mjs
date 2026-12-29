@@ -13,7 +13,7 @@ test('local pairing rejects extra fields and requires a solo job bound to the re
   for(const patch of [{port:1023},{port:65536},{port:2000.5},{port:'19748'},{token:'x'.repeat(64)},
     {host:'127.0.0.1'},{from:request.from.toUpperCase()},{network:'abc'},{secret:'never'}])
     assert.throws(()=>parsePair(JSON.stringify({...pair,...patch})));
-  const check=patch=>parseRelay(JSON.stringify({job:request,claims:0,earned:0,...patch}),pair);
+  const check=(patch)=>parseRelay(JSON.stringify({job:request,claims:0,earned:0,...patch}),pair);
   assert.deepEqual(check({}).job,request);
   assert.equal(check({job:null}).job,null);
   assert.equal(check({claims:1,earned:3802570652,job:null,nextUnlockAt:0}).earned,3802570652);

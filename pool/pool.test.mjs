@@ -22,7 +22,7 @@ const add=(sum,item)=>sum+item.amount;
 test('a read-only reader cannot initialize or issue pool work',async()=>{
   const temp=mkdtempDisposableSync(join(tmpdir(),'oth-pool-reader-'));
   const state={network:pin,validatorSuite:4,height:1,epoch:0,emission:{canMine:true},readOnly:true};
-  const node={status:()=>state,account:address=>({address,nonce:0})};
+  const node={status:()=>state,account:(address)=>({address,nonce:0})};
   let pool;
   try{
     await assert.rejects(initialize(temp.path,node,credential()),/writable/);
@@ -113,7 +113,7 @@ test('desktop, native verifier and phone agree on the public ticket and solution
   await assert.rejects(()=>solve(ticket,{deadline:0}),/ended/);
 });
 test('continuous worker crosses rounds and waits for settlement, but never resends uncertain shares',async()=>{
-  const makeTicket=nonce=>({format:'OTH-POOL-1',worker:'fixture',network:pin,from:a,payout:b,epoch:0,nonce,
+  const makeTicket=(nonce)=>({format:'OTH-POOL-1',worker:'fixture',network:pin,from:a,payout:b,epoch:0,nonce,
     round:miningChallenge(pin,a,nonce,0),start:131072,count:65536});
   const first=makeTicket(1),second=makeTicket(3);
   let assigned=0,submitted=0;
@@ -139,7 +139,7 @@ test('continuous worker crosses rounds and waits for settlement, but never resen
 test('foreground consent, roster pin and wait signals protect pool sessions',async()=>{
   const tmp=mkdtempDisposableSync(join(tmpdir(),'oth-attended-pool-'));
   const state={network:pin,validatorSuite:4,height:1,epoch:0,emission:{canMine:false,nextUnlockAt:600590,asOf:1000}};
-  const node={status:()=>state,account:address=>({address,nonce:0})};
+  const node={status:()=>state,account:(address)=>({address,nonce:0})};
   let pool,http;
   try{
     const path=join(tmp.path,'desk.json'),password=credential();
@@ -182,7 +182,7 @@ test('foreground consent, roster pin and wait signals protect pool sessions',asy
 test('worker revocation, loopback isolation, round expiry and stale tickets',async()=>{
   const tmp=mkdtempDisposableSync(join(tmpdir(),'oth-sim-pool-'));
   const state={network:pin,validatorSuite:4,height:8,epoch:0,emission:{canMine:true}};
-  const mock={status:()=>state,account:address=>({address,nonce:0})};
+  const mock={status:()=>state,account:(address)=>({address,nonce:0})};
   let pool,http;
   try{
     await initialize(tmp.path,mock,credential());

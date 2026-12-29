@@ -18,7 +18,7 @@ const script=fileURLToPath(new URL('../transport/qkd-test-certs.ps1',import.meta
 const random=()=>randomBytes(32).toString('hex');
 const alice='OTHWwI4cOsWgJp7KsWr5PxUyIfYo4JyX64sUnYhFuErC7fKy7WuAuNqHsRbLg';
 const bob='OTHYg4Mq2PsXpT36oUyFkO2qQ6tMa4U7hLyNzYqQcDgYxQpHkZkYvAqC6aCr7';
-const fixtures=t=>{
+const fixtures=(t)=>{
   function pki(){
     const temp=mkdtempDisposableSync(join(process.env.OTH_TEST_TMP||tmpdir(),'oth-qkd-'));
     t.after(()=>temp.remove());
@@ -45,7 +45,7 @@ test('pool mutual TLS requires the worker-specific leaf, pin, CA and enrollment 
   const f=fixtures(t);
   const path=join(f.dir,'pool'),network=random();
   const emission={canMine:false,asOf:1000,nextUnlockAt:601411};
-  const node={status:()=>({network,height:1,validatorSuite:4,epoch:0,emission}),account:address=>({address,nonce:0})};
+  const node={status:()=>({network,height:1,validatorSuite:4,epoch:0,emission}),account:(address)=>({address,nonce:0})};
   await initialize(path,node,random());
   const pool=coordinator(path,node);
   let http;

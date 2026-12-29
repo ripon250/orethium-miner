@@ -27,7 +27,7 @@ test('pool work targets retain previous assignments across upgrade, policy chang
   let pool;
   try{
     const network=random();
-    const mock={status:()=>({network,validatorSuite:4,height:1,epoch:0,emission:{canMine:true}}),account:address=>({address,nonce:0})};
+    const mock={status:()=>({network,validatorSuite:4,height:1,epoch:0,emission:{canMine:true}}),account:(address)=>({address,nonce:0})};
     await initialize(temp.path,mock,random());
     pool=coordinator(temp.path,mock);
     const worker=pool.enroll('slow',generateFastWallet().address);

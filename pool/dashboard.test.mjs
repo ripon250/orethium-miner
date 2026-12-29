@@ -109,7 +109,7 @@ test('pool snapshots paginate real coordinator jobs and never publish worker ide
     // In-memory-style fixture values exercise disclosure boundaries only.
     fixture=new DatabaseSync(join(dir,'pool.sqlite'));
     const claim=id().toUpperCase(),payment=id().toUpperCase();
-    const stub=id=>JSON.stringify({id,signature:'fake-signature'});
+    const stub=(id)=>JSON.stringify({id,signature:'fake-signature'});
     fixture.prepare("UPDATE rounds SET phase='claiming',claim=? WHERE id=?").run(stub(claim),ticket.round);
     assert.equal((await snapshot()).rounds[0].claimId,null);
     fixture.prepare("UPDATE rounds SET phase='paying',amount=14,payment=? WHERE id=?").run(stub(payment),ticket.round);

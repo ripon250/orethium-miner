@@ -66,7 +66,7 @@ const job={
 };
 let server,child;
 try {
-  const proof=async workers=>JSON.parse((await cmd('proof',jobFile,String(workers))).stdout);
+  const proof=async (workers)=>JSON.parse((await cmd('proof',jobFile,String(workers))).stdout);
   const round=miningChallenge(job.network,job.from,job.nonce,job.epoch);
   save(job);
   assert.deepEqual(await proof(1),{nonce:1,epoch:0,solution:173415});
