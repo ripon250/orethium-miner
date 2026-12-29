@@ -1,3 +1,4 @@
+// Wire projections only. Each operation checks its reply against the local enrollment.
 import {parseRequest,classify} from '../miners/proof.js';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {readFileSync,statSync,writeFileSync} from 'node:fs';
@@ -23,10 +24,10 @@ export function workerClient(credential,url='http://127.0.0.1:19848',tlsDirector
   if(!tls&&(!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)||new URL(url).origin!==url||new URL(url).port==='0'))
     throw Error('Use a loopback worker endpoint or supply an HTTPS origin and mutual TLS profile');
   const {token,worker,network,from,payout}=credential;
-  const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+  const digest=(x)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
   // Ledger transaction IDs use uppercase hex. Round and enrollment hashes use lowercase.
-  const transactionId=x=>typeof x==='string'&&/^[A-F0-9]{64}$/.test(x);
-  const count=x=>Number.isSafeInteger(x)&&x>=0;
+  const transactionId=(x)=>typeof x==='string'&&/^[A-F0-9]{64}$/.test(x);
+  const count=(x)=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0;
   if(!digest(token))throw Error('Invalid worker credential');
   const secure=tls?authenticatedClient(tlsDirectory,url,worker):null;
   async function request(method,data={}){
@@ -66,7 +67,7 @@ export function workerClient(credential,url='http://127.0.0.1:19848',tlsDirector
         ticket.from!==from||ticket.payout!==payout)throw Error('Pool ticket does not match local enrollment');
       return ticket;
     },
-    submit:async packet=>{
+    submit:async (packet)=>{
       // Reject a misselected credential or backup file before any network I/O.
       const {round,start,shares}=packet??{};
       if(!digest(round)||round===token||Object.keys(packet).sort().join()!=='round,shares,start'||
@@ -125,8 +126,9 @@ export async function runWorker(client,signal,notify=console.log){
       wait=report.solution!==null?2:0;
       if(wait)notify('Solution accepted. Waiting for the operator to settle this round. Ctrl+C stops.');
     }catch(error){
+      if(!(error instanceof Error))throw error;
       if(error.name==='AbortError'&&signal.aborted)return;
-      if(error.code!=='OTH_POOL_WAIT')throw error;
+      if(!('code' in error)||error.code!=='OTH_POOL_WAIT'||!('retryAfter' in error)||typeof error.retryAfter!=='number')throw error;
       if(wait!==error.retryAfter)notify('Waiting for an eligible range or settlement. Checking again in '+error.retryAfter+' seconds. Ctrl+C stops.');
       wait=error.retryAfter;
     }
@@ -170,7 +172,7 @@ async function main(argv) {
     await runWorker(client,controller.signal);
     console.log('Stopped. Check worker status for settlement.');
   }catch(error){
-    if(!controller.signal.aborted||error.name!=='AbortError')throw error;
+    if(!controller.signal.aborted||!(error instanceof Error)||error.name!=='AbortError')throw error;
     console.log('Stopped.');
   }finally{process.off('SIGINT',interrupt);process.off('SIGTERM',interrupt);rl.close()}
 }

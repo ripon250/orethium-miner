@@ -1,3 +1,11 @@
+import type { SQLInputValue } from 'node:sqlite';
+import type { Orethium, VerifiedReceipt, Tx as ApiTransaction } from '../sdk/index.mjs';
+import type { Transaction } from '../records.mjs';
+import type { Block } from '../network/protocol.mjs';
+import type { WorkRecord } from './receipt.mjs';
+type Password=string|undefined;
+type Wallet=ReturnType<typeof generateFastWallet>;
+export interface SharePacket {round:string;start:number;shares:number[]}
 // Orethium local pool coordinator. HTTP workers never load the pool signing key.
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -15,12 +23,12 @@ import {RANGE,SHARE_BITS,MAX_WAIT_SECONDS,adaptiveTarget,isTarget,weight,checkSh
 import {split} from './split.mjs';
 import {signReceipt} from './receipt.mjs';
 export {RANGE,SHARE_BITS,split};
-const hash=data=>createHash('sha256').update(data).digest('hex');
-const check=(ok,message)=>{if(!ok)throw Error(message)};
-const counter=n=>Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
+const hash=(data:string)=>createHash('sha256').update(data).digest('hex');
+const check:(ok:unknown,message:string)=>asserts ok=(ok,message)=>{if(!ok)throw Error(message)};
+const counter=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
 // Check the storage boundary before arithmetic or constructing a signing
 // intent. Reject unexpected storage classes instead of coercing them.
-function storedNumber(value){
+function storedNumber(value:unknown){
   if(typeof value!=='number'||!counter(value))throw Error('Invalid pool counter');
   return value;
 }
@@ -28,16 +36,16 @@ function storedText(value:unknown){
   if(typeof value!=='string'||!value)throw Error('Invalid pool text field');
   return value;
 }
-const ident=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
-const workerName=name=>typeof name==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(name);
-const file=dir=>join(dir,'pool.sqlite');
+const ident=(s:unknown):s is string=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
+const workerName=(name:unknown):name is string=>typeof name==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(name);
+const file=(dir:string)=>join(dir,'pool.sqlite');
 const role='pool-only-04';
-function key(dir,password,operation){
+function key<T>(dir:string,password:Password,operation:(k:Buffer)=>T){
   const vault=openVault(dir,password), k=vault.derive(role);
   try{return operation(k)}
   finally{k.fill(0);vault.close()}
 }
-function create(dir:string,password:Buffer,network:string){
+function create(dir:string,password:Password,network:string){
   check(ident(network),'Invalid node network');
   mkdirSync(dir,{recursive:true,mode:0o700});
   for(const name of ['pool.sqlite','signer.oth','vault.oth','network','faucet.oth'])
@@ -67,7 +75,7 @@ function create(dir:string,password:Buffer,network:string){
   }finally{db.close()}
 }
 
-export async function initialize(dir,node,password){
+export async function initialize(dir:string,node:Orethium,password:Password){
   const state=await node.status();
   check(!state.readOnly,'Use a writable full node for pool work');
   check(state.validatorSuite===4,'Use a suite 04 node');
@@ -76,13 +84,13 @@ export async function initialize(dir,node,password){
 
 // Payouts use the independently replayed account change. A receipt or a
 // coordinator-supplied quote by itself cannot authorize a reward amount.
-async function replaySettlement(node,network,from,tx,receipt){
+async function replaySettlement(node:Orethium,network:string,from:string,tx:Transaction,receipt:VerifiedReceipt){
   check(counter(receipt.height)&&receipt.height>0,'Invalid settlement height');
   const {genesis,keys}=await node.request('committee');
   const validators=committee(keys);
   let state=createDevGenesis(genesis.treasury,keys);
   check(state.network===network&&keys.every(k=>keyVersion(k)===4),'Pool committee mismatch');
-  let parent=genesisBlock(state,keys);
+  let parent:Block=genesisBlock(state,keys);
   for(let height=1;height<=receipt.height;height++){
     const block=await node.block(height);
     verifyCertificate(validators,block);
@@ -93,7 +101,7 @@ async function replaySettlement(node,network,from,tx,receipt){
     state.accounts[from]?.nonce===tx.nonce,'Missing finalized settlement');
   return state.accounts[from].mined;
 }
-export function coordinator(dir,node){
+export function coordinator(dir:string,node:Orethium){
   check(existsSync(file(dir)),'Initialize a dedicated pool first');
   const db=new DatabaseSync(file(dir),{timeout:3000});
   db.exec('PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;');
@@ -108,18 +116,19 @@ export function coordinator(dir,node){
     CREATE INDEX IF NOT EXISTS worker_samples ON work_log(name,created DESC);
     CREATE INDEX IF NOT EXISTS worker_jobs ON jobs(name,round);
     CREATE INDEX IF NOT EXISTS worker_shares ON shares(name,round);`);
-  const get=(sql,...values)=>db.prepare(sql).get(...values);
-  const all=(sql,...values)=>db.prepare(sql).all(...values);
-  const run=(sql,...values)=>db.prepare(sql).run(...values);
-  const transaction=fn=>{
+  const get=(sql:string,...values:SQLInputValue[])=>db.prepare(sql).get(...values);
+  const all=(sql:string,...values:SQLInputValue[])=>db.prepare(sql).all(...values);
+  const run=(sql:string,...values:SQLInputValue[])=>db.prepare(sql).run(...values);
+  const transaction=<T,>(fn:()=>T)=>{
     db.exec('BEGIN IMMEDIATE');
     try{const value=fn();db.exec('COMMIT');return value}
     catch(e){db.exec('ROLLBACK');throw e}
   };
   const identity=get('SELECT * FROM identity');
-  const network=storedText(identity?.network),from=storedText(identity?.address);
-  check(ident(network)&&validAddress(from),'Invalid pool identity');
-  function readRound(sql,...values){
+  const network=storedText(identity?.network),address=storedText(identity?.address);
+  check(ident(network)&&validAddress(address),'Invalid pool identity');
+  const from=address;
+  function readRound(sql:string,...values:SQLInputValue[]){
     const row=get(sql,...values);
     if(!row)return undefined;
     const id=storedText(row.id),phase=storedText(row.phase);
@@ -131,19 +140,19 @@ export function coordinator(dir,node){
       claim:row.claim===null?null:storedText(row.claim),payment:row.payment===null?null:storedText(row.payment)};
   }
   const active=()=>readRound("SELECT * FROM rounds WHERE phase NOT IN ('paid','expired')");
-  const lookup=id=>readRound('SELECT * FROM rounds WHERE id=?',id);
-  const worker=token=>{
+  const lookup=(id:string)=>readRound('SELECT * FROM rounds WHERE id=?',id);
+  const worker=(token:string|undefined)=>{
     check(ident(token),'Worker authentication failed');
     const w=get('SELECT name,payout FROM workers WHERE enabled=1 AND token=?',hash(token));
     check(w&&workerName(w.name)&&validAddress(w.payout)&&w.payout!==from,'Worker authentication failed');
     return {name:storedText(w.name),payout:storedText(w.payout)};
   };
-  function register(name,payout,path?){
+  function register(name:string,payout:string,path?:string){
     check(workerName(name)&&validAddress(payout)&&payout!==from,'Invalid worker or payout address');
     return transaction(()=>{
       const existing=get('SELECT * FROM workers WHERE name=?',name);
       check(!existing||existing.payout===payout,'Payout address is immutable');
-      check(existing||storedNumber(get('SELECT count(*) AS n FROM workers').n)<1024,'Pool enrollment limit reached');
+      check(existing||storedNumber(get('SELECT count(*) AS n FROM workers')?.n)<1024,'Pool enrollment limit reached');
       const token=randomBytes(32).toString('hex');
       run(`INSERT INTO workers VALUES(?,?,?,1) ON CONFLICT(name)
            DO UPDATE SET token=excluded.token,enabled=1`,name,payout,hash(token));
@@ -154,24 +163,24 @@ export function coordinator(dir,node){
       return credential;
     });
   }
-  function enroll(name,payout){return register(name,payout)}
-  function enrollFile(name,payout,path){
+  function enroll(name:string,payout:string){return register(name,payout)}
+  function enrollFile(name:string,payout:string,path:string){
     check(typeof path==='string'&&path.length>0,'Specify a new worker credential file');
     register(name,payout,path);
   }
-  function revoke(name){
+  function revoke(name:string){
     check(workerName(name),'Invalid worker');
     check(run('UPDATE workers SET token=NULL,enabled=0 WHERE name=?',name).changes===1,'Unknown worker');
     return {revoked:name};
   }
-  function setTarget(name,mode){
+  function setTarget(name:string,mode:number|"auto"){
     check(workerName(name)&&get('SELECT 1 FROM workers WHERE name=?',name),'Unknown worker');
     check(mode==='auto'||isTarget(mode),'Choose auto or 13–16 bits');
     run('INSERT INTO target_policy VALUES(?,?) ON CONFLICT(name) DO UPDATE SET mode=excluded.mode',
       name,mode==='auto'?0:mode);
     return {worker:name,mode,applies:'future tickets only'};
   }
-  function target(name){
+  function target(name:string){
     const mode=storedNumber(get('SELECT mode FROM target_policy WHERE name=?',name)?.mode??SHARE_BITS);
     check(mode===0||isTarget(mode),'Invalid stored worker target');
     if(mode)return {mode,bits:mode};
@@ -179,13 +188,13 @@ export function coordinator(dir,node){
     return {mode:'auto',bits:adaptiveTarget(samples.map(row=>storedNumber(row.elapsed)))};
   }
   db.exec('CREATE TABLE IF NOT EXISTS work_targets(round TEXT PRIMARY KEY,bits INTEGER NOT NULL CHECK(bits BETWEEN 18 AND 22)) STRICT');
-  function networkTarget(round){
+  function networkTarget(round:string){
     const bits=storedNumber(get('SELECT bits FROM work_targets WHERE round=?',round)?.bits??18);
     check(bits>=18&&bits<=22,'Invalid stored network target');
     return bits;
   }
-  const targetField=round=>networkTarget(round)>18?{networkBits:networkTarget(round)}:{};
-  const targetForJob=(round,start)=>storedNumber(get('SELECT bits FROM work_log WHERE round=? AND start=?',round,start)?.bits??SHARE_BITS);
+  const targetField=(round:string)=>networkTarget(round)>18?{networkBits:networkTarget(round)}:{};
+  const targetForJob=(round:string,start:number)=>storedNumber(get('SELECT bits FROM work_log WHERE round=? AND start=?',round,start)?.bits??SHARE_BITS);
   async function snapshot(){
     const s=await node.status();
     check(!s.readOnly,'Use a writable full node for pool work');
@@ -200,10 +209,10 @@ export function coordinator(dir,node){
     return {networkBits,height:s.height,nonce:a.nonce+1,baseline:a.mined??0,epoch:s.epoch,
       canMine:canMine===true,ended:closed===true||remaining===0,wait};
   }
-  function matchHeight(s){
+  function matchHeight(s:Snapshot){
     check(run('UPDATE identity SET height=? WHERE height<=?',s.height,s.height).changes===1,'State moved back, retry');
   }
-  function current(s){
+  function current(s:Snapshot){
     matchHeight(s);
     check(!s.ended,'Mining has ended');
     if(!s.canMine)throw Object.assign(Error('No mining budget available'),{retryAfter:s.wait});
@@ -223,14 +232,14 @@ export function coordinator(dir,node){
     }
     return id;
   }
-  async function job(token){
+  async function job(token:string){
     worker(token);
     const s=await snapshot();
     return transaction(()=>{
       const {name,payout}=worker(token), round=current(s);
       const pending=get('SELECT start FROM jobs WHERE round=? AND name=? AND result IS NULL',round,name);
-      check(pending||storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=? AND name=?',round,name).n)<256,'Worker range limit reached');
-      const start=pending?storedNumber(pending.start):storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=?',round).n)*RANGE;
+      check(pending||storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=? AND name=?',round,name)?.n)<256,'Worker range limit reached');
+      const start=pending?storedNumber(pending.start):storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=?',round)?.n)*RANGE;
       check(start%RANGE===0&&start<=2**32-RANGE,'Round exhausted. Wait for a new epoch.');
       const bits=pending?targetForJob(round,start):target(name).bits;
       if(!pending){
@@ -241,7 +250,7 @@ export function coordinator(dir,node){
       return {...version,...targetField(round),network,from,nonce:s.nonce,epoch:s.epoch,round,start,count:RANGE,worker:name,payout};
     });
   }
-  async function submit(token,packet){
+  async function submit(token:string,packet:SharePacket){
     worker(token);
     check(packet&&Object.keys(packet).sort().join()==='round,shares,start','Invalid response fields');
     const {round,start,shares:submitted}=packet;
@@ -271,7 +280,8 @@ export function coordinator(dir,node){
       return {...ack,replayed:false};
     });
   }
-  function summary(r){
+  type Snapshot=Awaited<ReturnType<typeof snapshot>>;
+  function summary(r:ReturnType<typeof readRound>){
     if(!r)return null;
     const counts=all(`SELECT w.payout AS 'to',sum(1 << (coalesce(t.bits,13)-13)) AS count FROM shares s
        JOIN workers w ON s.name=w.name LEFT JOIN work_log t ON t.round=s.round AND t.start=(s.candidate/65536)*65536
@@ -282,8 +292,8 @@ export function coordinator(dir,node){
       actualReward:r.amount,payments,approval:payments?hash(JSON.stringify([network,from,r.id,payments])):null,
       claimId:r.claim?JSON.parse(r.claim).id:null,paymentId:r.payment?JSON.parse(r.payment).id:null};
   }
-  const report=id=>({network,from,latest:summary(id?lookup(id):readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1'))});
-  function unlocked(password,operation){
+  const report=(id?:string)=>({network,from,latest:summary(id?lookup(id):readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1'))});
+  function unlocked<T>(password:Password,operation:(wallet:Wallet)=>T){
     check(existsSync(join(dir,'vault.oth')),'Original vault is missing');
     return key(dir,password,k=>{
       const bytes=unprotect(k,role,readFileSync(join(dir,'signer.oth'),'utf8'));
@@ -294,28 +304,29 @@ export function coordinator(dir,node){
       }finally{bytes.fill(0)}
     });
   }
-  function sign(password,nonce,action){
+  function sign(password:Password,nonce:number,action:Transaction["action"]){
     return unlocked(password,wallet=>{
       const tx=signTx(wallet,nonce,{...action,network});
       check(authenticatedSigner(tx)===from,'Signer mismatch');
       return tx;
     });
   }
-  function receipt(id,password){
+  function receipt(id:string,password:Password){
     check(ident(id),'Specify a paid round');
     const body=transaction(()=>{
       const r=lookup(id);
       check(r?.phase==='paid','Round has no confirmed payout');
-      const records=[];
+      const records:WorkRecord[]=[];
       const rows=db.prepare(`SELECT s.candidate AS n,w.payout AS destination,j.start AS start,coalesce(t.bits,13) AS bits
         FROM shares s JOIN workers w ON s.name=w.name
         JOIN jobs j ON j.round=s.round AND j.name=s.name AND j.start=(s.candidate/65536)*65536
         LEFT JOIN work_log t ON t.round=s.round AND t.start=j.start
         WHERE s.round=? ORDER BY s.candidate`);
       for(const {n,destination,start,bits} of rows.iterate(id)){
-        if(records.at(-1)?.start!==start)records.push({start,to:destination,bits,shares:[]});
-        records.at(-1).shares.push(n);
+        if(records.at(-1)?.start!==start)records.push({start:storedNumber(start),to:storedText(destination),bits:storedNumber(bits),shares:[]});
+        records[records.length-1].shares.push(storedNumber(n));
       }
+      check(r.amount!==null&&r.claim&&r.payment,'Missing settlement data');
       const claim=JSON.parse(r.claim);
       check(claim.action.network===network,'Pool network mismatch');
       return {format:'OTH-SHARES-1',...targetField(id),round:id,records,amount:r.amount,claim,payment:JSON.parse(r.payment)};
@@ -324,10 +335,10 @@ export function coordinator(dir,node){
   }
   // Persist a signed intent before submitting. If a response is lost, consult
   // the original transaction and nonce before sending exactly that intent again.
-  async function settle(id,password,approval?){
+  async function settle(id:string,password:Password,approval?:string){
     return settleIntent(id,password,approval);
   }
-  async function settleIntent(id,password,approval,session?){
+  async function settleIntent(id:string,password:Password,approval:string|undefined,session?:{verify():void}){
     check(ident(id),'Specify the exact round');
     const pay=approval!==undefined;
     const phase=pay?'paying':'claiming';
@@ -350,31 +361,34 @@ export function coordinator(dir,node){
       if(r.phase==='paid'||(!pay&&['claimed','paying'].includes(r.phase)))return null;
       check(r.phase===phase||r.phase===(pay?'claimed':'won'),'Round is not ready');
       const plan=summary(r);
+      check(plan,"Missing settlement plan");
       if(pay)check(ident(approval)&&approval===plan.approval,'Check the payout plan and approve its exact digest');
       const action=pay?{type:'multiTransfer',payments:plan.payments,memo:'OTH pool '+id}:
         {type:'mine',epoch:r.epoch,solution:r.solution};
       const nonce=pay?r.nonce+1:r.nonce;
       if(r.phase===phase){
-        const pending=JSON.parse(pay?r.payment:r.claim);
+        const pending:Transaction=JSON.parse(storedText(pay?r.payment:r.claim));
         check(pending.nonce===nonce&&authenticatedSigner(pending)===from&&pending.from===from&&
           JSON.stringify(pending.action)===JSON.stringify({...action,network}),'Stored intent changed');
         return pending;
       }
       check(s.nonce===nonce,'Pool nonce changed');
-      if(!pay)check(s.epoch===r.epoch&&s.baseline===r.baseline&&s.canMine&&networkTarget(id)===s.networkBits&&validProof(id,r.solution,s.networkBits),'Round expired or budget exhausted');
+      if(!pay)check(s.epoch===r.epoch&&s.baseline===r.baseline&&s.canMine&&networkTarget(id)===s.networkBits&&r.solution!==null&&validProof(id,r.solution,s.networkBits),'Round expired or budget exhausted');
       const signed=sign(password,nonce,action);
+      check(signed.id&&signed.signature&&signed.from===from,'Missing signed settlement');
       run(pay?"UPDATE rounds SET phase='paying',payment=? WHERE id=?":"UPDATE rounds SET phase='claiming',claim=? WHERE id=?",JSON.stringify(signed),id);
       return signed;
     });
     if(!tx)return report(id);
+    check(tx.id&&tx.signature&&validAddress(tx.from),'Invalid settlement transaction');
     if(s.nonce===tx.nonce){
-      if(!pay&&s.epoch>tx.action.epoch){
+      if(!pay&&s.epoch>storedNumber(tx.action.epoch)){
         run("UPDATE rounds SET phase='expired' WHERE id=? AND phase='claiming'",id);
         throw Error('Unconfirmed proof expired');
       }
       await node.request('simulate',{txs:[tx]});
       session?.verify();
-      await node.submit([tx]);
+      await node.submit([tx as ApiTransaction]);
     }
     const receipt=await node.receipt(tx.id);
     check(receipt.verified===true&&receipt.votes>=3&&receipt.tx.id===tx.id&&receipt.tx.from===from&&
@@ -384,6 +398,7 @@ export function coordinator(dir,node){
     transaction(()=>{
       matchHeight(after);
       const r=lookup(id);
+      check(r,'Missing settlement round');
       if(r.phase!==phase)return;
       check(after.nonce===tx.nonce+1,'Unexpected account nonce');
       check(after.baseline===mined,'Reported and verified amounts differ');
@@ -415,7 +430,7 @@ export function coordinator(dir,node){
     const policy=Object.freeze({network,from,workers:Object.freeze(workers.map(w=>Object.freeze(w))),
       maximumPerRoundMicroOTH:MINING_REWARD});
     let started=false;
-    async function run(password,signal,notify=console.log){
+    async function run(password:Password,signal:AbortSignal,notify=console.log){
       check(!started&&signal instanceof AbortSignal,'Review and approve a new foreground session');
       started=true;
       const verify=()=>{
@@ -428,12 +443,13 @@ export function coordinator(dir,node){
         const r=ready();
         if(r?.phase==='won'){
           const claim=(await settleIntent(r.id,password,undefined,session)).latest;
+          check(claim,'Missing claim record');
           if(claim.phase!=='won'){
             check(claim.phase==='claimed'&&ident(claim.approval),'Check the claim manually');
             notify(JSON.stringify(claim));
             if(signal.aborted)return;
             const paid=(await settleIntent(r.id,password,claim.approval,session)).latest;
-            check(paid.phase==='paid','Check the payout manually');
+            check(paid?.phase==='paid','Check the payout manually');
             notify(JSON.stringify(paid));
           }
         }
@@ -444,20 +460,21 @@ export function coordinator(dir,node){
     }
     return {policy,run};
   }
-  function status(token){
+  function status(token:string|undefined){
     const w=worker(token),r=readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1');
     const totals=r?summary(r):null;
     return {...w,from,network,round:r?.id??null,phase:r?.phase??'idle',
-      shares:r?get('SELECT count(*) AS n FROM shares WHERE round=? AND name=?',r.id,w.name).n:0,
+      shares:r?get('SELECT count(*) AS n FROM shares WHERE round=? AND name=?',r.id,w.name)?.n:0,
       forAddress:totals?.payments?.find(row=>row.to===w.payout)?.amount??0,
       claimId:totals?.claimId??null,paymentId:totals?.paymentId??null};
   }
-  function stats(token){
+  function stats(token:string){
     const {name}=worker(token);
     const work=get(`SELECT count(*) AS shares,coalesce(sum(1 << (coalesce(t.bits,13)-13)),0) AS units
       FROM shares s LEFT JOIN work_log t ON t.round=s.round AND t.start=(s.candidate/65536)*65536
       WHERE s.name=?`,name);
     const jobs=get('SELECT count(*) AS assigned,count(result) AS returned FROM jobs WHERE name=?',name);
+    check(work&&jobs,'Missing work totals');
     return {network,from,name,...target(name),shares:storedNumber(work.shares),units:storedNumber(work.units),
       assigned:storedNumber(jobs.assigned),returned:storedNumber(jobs.returned)};
   }

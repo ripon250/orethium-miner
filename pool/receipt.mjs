@@ -77,7 +77,7 @@ export async function confirmReceipt(receipt,expected,{pin,claimHeight,paymentHe
   check(claimHeight>0&&claimHeight<paymentHeight,'Invalid settlement heights');
   for(const [height,id] of [[claimHeight,summary.claimId],[paymentHeight,summary.paymentId]]){
     const {block,network}=await certifiedBlock({origins,pin,height});
-    check(network===summary.network&&block.txs.some(tx=>tx.id===id),'Missing certified payment or claim');
+    check(network===summary.network&&block.txs.some((tx)=>tx.id===id),'Missing certified payment or claim');
   }
   return {...summary,certifiedInclusion:true};
 }
@@ -91,5 +91,5 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const result=pin?await confirmReceipt(receipt,expected,{pin,claimHeight:Number(a),paymentHeight:Number(b),origins}):
       verifyReceipt(receipt,expected);
     console.log(JSON.stringify(result,null,2));
-  }catch(error){console.error(error.message);process.exitCode=1}
+  }catch(error){console.error(error instanceof Error?error.message:String(error));process.exitCode=1}
 }

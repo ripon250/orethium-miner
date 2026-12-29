@@ -15,9 +15,9 @@ import {RANGE,SHARE_BITS,MAX_WAIT_SECONDS,adaptiveTarget,isTarget,weight,checkSh
 import {split} from './split.mjs';
 import {signReceipt} from './receipt.mjs';
 export {RANGE,SHARE_BITS,split};
-const hash=data=>createHash('sha256').update(data).digest('hex');
+const hash=(data)=>createHash('sha256').update(data).digest('hex');
 const check=(ok,message)=>{if(!ok)throw Error(message)};
-const counter=n=>Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
+const counter=(n)=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
 // Check the storage boundary before arithmetic or constructing a signing
 // intent. Reject unexpected storage classes instead of coercing them.
 function storedNumber(value){
@@ -28,9 +28,9 @@ function storedText(value){
   if(typeof value!=='string'||!value)throw Error('Invalid pool text field');
   return value;
 }
-const ident=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
-const workerName=name=>typeof name==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(name);
-const file=dir=>join(dir,'pool.sqlite');
+const ident=(s)=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
+const workerName=(name)=>typeof name==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(name);
+const file=(dir)=>join(dir,'pool.sqlite');
 const role='pool-only-04';
 function key(dir,password,operation){
   const vault=openVault(dir,password), k=vault.derive(role);
@@ -111,14 +111,15 @@ export function coordinator(dir,node){
   const get=(sql,...values)=>db.prepare(sql).get(...values);
   const all=(sql,...values)=>db.prepare(sql).all(...values);
   const run=(sql,...values)=>db.prepare(sql).run(...values);
-  const transaction=fn=>{
+  const transaction=(fn)=>{
     db.exec('BEGIN IMMEDIATE');
     try{const value=fn();db.exec('COMMIT');return value}
     catch(e){db.exec('ROLLBACK');throw e}
   };
   const identity=get('SELECT * FROM identity');
-  const network=storedText(identity?.network),from=storedText(identity?.address);
-  check(ident(network)&&validAddress(from),'Invalid pool identity');
+  const network=storedText(identity?.network),address=storedText(identity?.address);
+  check(ident(network)&&validAddress(address),'Invalid pool identity');
+  const from=address;
   function readRound(sql,...values){
     const row=get(sql,...values);
     if(!row)return undefined;
@@ -131,8 +132,8 @@ export function coordinator(dir,node){
       claim:row.claim===null?null:storedText(row.claim),payment:row.payment===null?null:storedText(row.payment)};
   }
   const active=()=>readRound("SELECT * FROM rounds WHERE phase NOT IN ('paid','expired')");
-  const lookup=id=>readRound('SELECT * FROM rounds WHERE id=?',id);
-  const worker=token=>{
+  const lookup=(id)=>readRound('SELECT * FROM rounds WHERE id=?',id);
+  const worker=(token)=>{
     check(ident(token),'Worker authentication failed');
     const w=get('SELECT name,payout FROM workers WHERE enabled=1 AND token=?',hash(token));
     check(w&&workerName(w.name)&&validAddress(w.payout)&&w.payout!==from,'Worker authentication failed');
@@ -143,7 +144,7 @@ export function coordinator(dir,node){
     return transaction(()=>{
       const existing=get('SELECT * FROM workers WHERE name=?',name);
       check(!existing||existing.payout===payout,'Payout address is immutable');
-      check(existing||storedNumber(get('SELECT count(*) AS n FROM workers').n)<1024,'Pool enrollment limit reached');
+      check(existing||storedNumber(get('SELECT count(*) AS n FROM workers')?.n)<1024,'Pool enrollment limit reached');
       const token=randomBytes(32).toString('hex');
       run(`INSERT INTO workers VALUES(?,?,?,1) ON CONFLICT(name)
            DO UPDATE SET token=excluded.token,enabled=1`,name,payout,hash(token));
@@ -184,7 +185,7 @@ export function coordinator(dir,node){
     check(bits>=18&&bits<=22,'Invalid stored network target');
     return bits;
   }
-  const targetField=round=>networkTarget(round)>18?{networkBits:networkTarget(round)}:{};
+  const targetField=(round)=>networkTarget(round)>18?{networkBits:networkTarget(round)}:{};
   const targetForJob=(round,start)=>storedNumber(get('SELECT bits FROM work_log WHERE round=? AND start=?',round,start)?.bits??SHARE_BITS);
   async function snapshot(){
     const s=await node.status();
@@ -229,8 +230,8 @@ export function coordinator(dir,node){
     return transaction(()=>{
       const {name,payout}=worker(token), round=current(s);
       const pending=get('SELECT start FROM jobs WHERE round=? AND name=? AND result IS NULL',round,name);
-      check(pending||storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=? AND name=?',round,name).n)<256,'Worker range limit reached');
-      const start=pending?storedNumber(pending.start):storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=?',round).n)*RANGE;
+      check(pending||storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=? AND name=?',round,name)?.n)<256,'Worker range limit reached');
+      const start=pending?storedNumber(pending.start):storedNumber(get('SELECT count(*) AS n FROM jobs WHERE round=?',round)?.n)*RANGE;
       check(start%RANGE===0&&start<=2**32-RANGE,'Round exhausted. Wait for a new epoch.');
       const bits=pending?targetForJob(round,start):target(name).bits;
       if(!pending){
@@ -282,7 +283,7 @@ export function coordinator(dir,node){
       actualReward:r.amount,payments,approval:payments?hash(JSON.stringify([network,from,r.id,payments])):null,
       claimId:r.claim?JSON.parse(r.claim).id:null,paymentId:r.payment?JSON.parse(r.payment).id:null};
   }
-  const report=id=>({network,from,latest:summary(id?lookup(id):readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1'))});
+  const report=(id)=>({network,from,latest:summary(id?lookup(id):readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1'))});
   function unlocked(password,operation){
     check(existsSync(join(dir,'vault.oth')),'Original vault is missing');
     return key(dir,password,k=>{
@@ -313,9 +314,10 @@ export function coordinator(dir,node){
         LEFT JOIN work_log t ON t.round=s.round AND t.start=j.start
         WHERE s.round=? ORDER BY s.candidate`);
       for(const {n,destination,start,bits} of rows.iterate(id)){
-        if(records.at(-1)?.start!==start)records.push({start,to:destination,bits,shares:[]});
-        records.at(-1).shares.push(n);
+        if(records.at(-1)?.start!==start)records.push({start:storedNumber(start),to:storedText(destination),bits:storedNumber(bits),shares:[]});
+        records[records.length-1].shares.push(storedNumber(n));
       }
+      check(r.amount!==null&&r.claim&&r.payment,'Missing settlement data');
       const claim=JSON.parse(r.claim);
       check(claim.action.network===network,'Pool network mismatch');
       return {format:'OTH-SHARES-1',...targetField(id),round:id,records,amount:r.amount,claim,payment:JSON.parse(r.payment)};
@@ -350,25 +352,28 @@ export function coordinator(dir,node){
       if(r.phase==='paid'||(!pay&&['claimed','paying'].includes(r.phase)))return null;
       check(r.phase===phase||r.phase===(pay?'claimed':'won'),'Round is not ready');
       const plan=summary(r);
+      check(plan,"Missing settlement plan");
       if(pay)check(ident(approval)&&approval===plan.approval,'Check the payout plan and approve its exact digest');
       const action=pay?{type:'multiTransfer',payments:plan.payments,memo:'OTH pool '+id}:
         {type:'mine',epoch:r.epoch,solution:r.solution};
       const nonce=pay?r.nonce+1:r.nonce;
       if(r.phase===phase){
-        const pending=JSON.parse(pay?r.payment:r.claim);
+        const pending=JSON.parse(storedText(pay?r.payment:r.claim));
         check(pending.nonce===nonce&&authenticatedSigner(pending)===from&&pending.from===from&&
           JSON.stringify(pending.action)===JSON.stringify({...action,network}),'Stored intent changed');
         return pending;
       }
       check(s.nonce===nonce,'Pool nonce changed');
-      if(!pay)check(s.epoch===r.epoch&&s.baseline===r.baseline&&s.canMine&&networkTarget(id)===s.networkBits&&validProof(id,r.solution,s.networkBits),'Round expired or budget exhausted');
+      if(!pay)check(s.epoch===r.epoch&&s.baseline===r.baseline&&s.canMine&&networkTarget(id)===s.networkBits&&r.solution!==null&&validProof(id,r.solution,s.networkBits),'Round expired or budget exhausted');
       const signed=sign(password,nonce,action);
+      check(signed.id&&signed.signature&&signed.from===from,'Missing signed settlement');
       run(pay?"UPDATE rounds SET phase='paying',payment=? WHERE id=?":"UPDATE rounds SET phase='claiming',claim=? WHERE id=?",JSON.stringify(signed),id);
       return signed;
     });
     if(!tx)return report(id);
+    check(tx.id&&tx.signature&&validAddress(tx.from),'Invalid settlement transaction');
     if(s.nonce===tx.nonce){
-      if(!pay&&s.epoch>tx.action.epoch){
+      if(!pay&&s.epoch>storedNumber(tx.action.epoch)){
         run("UPDATE rounds SET phase='expired' WHERE id=? AND phase='claiming'",id);
         throw Error('Unconfirmed proof expired');
       }
@@ -384,6 +389,7 @@ export function coordinator(dir,node){
     transaction(()=>{
       matchHeight(after);
       const r=lookup(id);
+      check(r,'Missing settlement round');
       if(r.phase!==phase)return;
       check(after.nonce===tx.nonce+1,'Unexpected account nonce');
       check(after.baseline===mined,'Reported and verified amounts differ');
@@ -428,12 +434,13 @@ export function coordinator(dir,node){
         const r=ready();
         if(r?.phase==='won'){
           const claim=(await settleIntent(r.id,password,undefined,session)).latest;
+          check(claim,'Missing claim record');
           if(claim.phase!=='won'){
             check(claim.phase==='claimed'&&ident(claim.approval),'Check the claim manually');
             notify(JSON.stringify(claim));
             if(signal.aborted)return;
             const paid=(await settleIntent(r.id,password,claim.approval,session)).latest;
-            check(paid.phase==='paid','Check the payout manually');
+            check(paid?.phase==='paid','Check the payout manually');
             notify(JSON.stringify(paid));
           }
         }
@@ -448,7 +455,7 @@ export function coordinator(dir,node){
     const w=worker(token),r=readRound('SELECT * FROM rounds ORDER BY rowid DESC LIMIT 1');
     const totals=r?summary(r):null;
     return {...w,from,network,round:r?.id??null,phase:r?.phase??'idle',
-      shares:r?get('SELECT count(*) AS n FROM shares WHERE round=? AND name=?',r.id,w.name).n:0,
+      shares:r?get('SELECT count(*) AS n FROM shares WHERE round=? AND name=?',r.id,w.name)?.n:0,
       forAddress:totals?.payments?.find(row=>row.to===w.payout)?.amount??0,
       claimId:totals?.claimId??null,paymentId:totals?.paymentId??null};
   }
@@ -458,6 +465,7 @@ export function coordinator(dir,node){
       FROM shares s LEFT JOIN work_log t ON t.round=s.round AND t.start=(s.candidate/65536)*65536
       WHERE s.name=?`,name);
     const jobs=get('SELECT count(*) AS assigned,count(result) AS returned FROM jobs WHERE name=?',name);
+    check(work&&jobs,'Missing work totals');
     return {network,from,name,...target(name),shares:storedNumber(work.shares),units:storedNumber(work.units),
       assigned:storedNumber(jobs.assigned),returned:storedNumber(jobs.returned)};
   }

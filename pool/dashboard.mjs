@@ -8,9 +8,9 @@ import {once} from 'node:events';
 import {MINING_CAP,MINING_REWARD} from '../ledger/emission.mjs';
 
 const phases=['open','won','claiming','claimed','paying','paid','expired'];
-const safe=n=>Number.isSafeInteger(n)&&n>=0;
-const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
-const tx=s=>typeof s==='string'&&/^[A-F0-9]{64}$/.test(s);
+const safe=(n)=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
+const hash=(s)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+const tx=(s)=>typeof s==='string'&&/^[A-F0-9]{64}$/.test(s);
 const pageSize=8;
 function check(ok){if(!ok)throw Error('Invalid pool record')}
 
@@ -56,19 +56,22 @@ function publicView(dir){
     const jobs=db.prepare('SELECT count(*) AS assigned,count(result) AS returned FROM jobs WHERE round=?');
     function project(row){
       const {id,epoch,phase,number,amount,claimId,paymentId}=row;
+      check(typeof phase==="string");
       const confirmed=['claimed','paying','paid'].includes(phase);
       check(hash(id)&&phases.includes(phase)&&safe(epoch)&&safe(number)&&number>0);
       check(confirmed?safe(amount)&&amount>0&&amount<=MINING_REWARD&&tx(claimId):amount===null&&claimId===null);
       check(phase==='paid'?tx(paymentId)&&paymentId!==claimId:paymentId===null);
       const counts=jobs.get(id),work=measures(id);
-      check(typeof counts.assigned==='number'&&typeof counts.returned==='number'&&counts.assigned<=65536&&work.shares<=counts.returned*256&&safe(work.units)&&
+      check(counts&&work&&safe(work.shares)&&typeof counts.assigned==='number'&&typeof counts.returned==='number'&&counts.assigned<=65536&&work.shares<=counts.returned*256&&safe(work.units)&&
         work.units>=work.shares&&work.units<=work.shares*8);
-      return {...row,...work,...counts,networkBits:networkTarget(id)};
+      return {...row,...work,...counts,number,networkBits:networkTarget(id)};
     }
     function snapshot(before){
       db.exec('BEGIN');
       try{
-        const {network,height}=identity.get(),stats=totals.get();
+        const stored=identity.get(),stats=totals.get();
+        check(stored&&stats);
+        const {network,height}=stored;
         check(hash(network)&&safe(height)&&Object.values(stats).every(safe)&&typeof stats.paid==='number'&&typeof stats.pending==='number'&&stats.paid+stats.pending<=MINING_CAP);
         const rows=before?earlier.all(before,pageSize+1):first.all(pageSize+1);
         const rounds=rows.slice(0,pageSize).map(project);
@@ -99,7 +102,7 @@ function assets(){
 async function checkExplorer(node,pin){
   try{
     const response=await fetch(node+'/api/status',{signal:AbortSignal.timeout(1400),redirect:'error'});
-    if(!response.ok||!response.headers.get('content-type')?.startsWith('application/json')){
+    if(!response.body||!response.ok||!response.headers.get('content-type')?.startsWith('application/json')){
       await response.body?.cancel();
       return null;
     }
@@ -136,7 +139,7 @@ export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:1974
     if(req.headers.host!==host||(req.headers.origin!==undefined&&req.headers.origin!=='http://'+host)||
       (req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-mode']!=='navigate'))
       return json(403,{error:'Use the local dashboard origin'});
-    if(req.method!=='GET')return json(405,{error:'Read-only dashboard'});
+    if(req.method!=='GET'||!req.url)return json(405,{error:'Read-only dashboard'});
     const asset=files.get(req.url);
     if(asset)return reply(200,asset.type,asset.bytes);
     const route=/^\/api\/rounds(?:\?before=([1-9]\d{0,15}))?$/.exec(req.url);
@@ -151,7 +154,7 @@ export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:1974
       const result=view.snapshot(before);
       if(typeof view.network!=='string')throw Error('Invalid worker network');
       check(result.network===view.network);
-      if(now>=expires||observedHeight!==result.height){
+      if(!source||now>=expires||observedHeight!==result.height){
         source=checkExplorer(node,view.network);
         observedHeight=result.height;
         expires=now+2000;

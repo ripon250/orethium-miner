@@ -60,7 +60,7 @@ export function emissionSchedule(startedAt:number) {
 // The header of the first finalized block anchors all reward slots.
 // A pre-genesis UI estimate may supply an explicit clock. Ledger execution
 // always uses the candidate timestamp and never stores a changing projection.
-export function emissionStatus(state:Issuance, asOf = state.timestamp) {
+export function emissionStatus(state:Pick<Issuance,'timestamp'|'economy'|'issued'>, asOf = state.timestamp) {
   const {startedAt:anchor, mined} = state.economy;
   const startedAt = anchor ?? asOf;
   if (!Number.isSafeInteger(asOf) || asOf < startedAt) throw new Error('Invalid emission timestamp');
@@ -91,7 +91,7 @@ export function emissionStatus(state:Issuance, asOf = state.timestamp) {
   };
 }
 
-export function checkIssuance(state:Issuance) {
+export function checkIssuance(state:Issuance|(Omit<Issuance,'economy'>&{economy?:never})) {
   const e = state.economy;
   const mined = e ? e.mined : 0;
   if (!Number.isSafeInteger(mined) || mined < 0 || mined > MINING_CAP ||

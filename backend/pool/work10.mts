@@ -18,18 +18,18 @@ export function adaptiveTarget(durations:number[]){
   const median=durations.slice().sort((a,b)=>a-b)[2];
   return median<125?16:median<250?15:median<500?14:13;
 }
-export function shareChecker(round,bits){
+export function shareChecker(round:string,bits:number){
   weight(bits);
   if(typeof round!=='string'||!/^[a-f0-9]{64}$/.test(round))throw Error('Invalid round');
   const input=Buffer.alloc(36);
   input.write(round,0,32,'hex');
-  return n=>{
+  return (n:number)=>{
     input.writeUInt32BE(n,32);
     const prefix=createHash('sha256').update(input).digest().readUInt16BE(0);
     return (prefix>>>(16-bits))===0;
   };
 }
-export function checkShares(round,start,bits,shares,networkBits=18){
+export function checkShares(round:string,start:number,bits:number,shares:number[],networkBits=18){
   if(!Number.isInteger(networkBits)||networkBits<18||networkBits>22)throw Error("Invalid network target");
   if(!Number.isInteger(start)||start<0||Object.is(start,-0)||start%RANGE||start>2**32-RANGE||
      !Array.isArray(shares)||shares.length>256)throw Error('Invalid response');

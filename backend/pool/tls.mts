@@ -13,11 +13,11 @@ const policy={
   minVersion:/** @type {const} */ ('TLSv1.3') as const,maxVersion:/** @type {const} */ ('TLSv1.3') as const,ecdhCurve:GROUP,ciphers:CIPHER,
   rejectUnauthorized:true,ALPNProtocols:['http/1.1']
 };
-const pin=der=>createHash('sha256').update(der).digest('hex');
-const validPin=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
-const workerName=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(value);
-const check=value=>{if(!value)throw Error('Invalid worker TLS configuration')};
-const unicast=value=>typeof value==='string'&&isIPv4(value)&&
+const pin=(der:Uint8Array)=>createHash('sha256').update(der).digest('hex');
+const validPin= (value:unknown)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+const workerName= (value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(value);
+const check= (value:unknown)=>{if(!value)throw Error('Invalid worker TLS configuration')};
+const unicast= (value:unknown)=>typeof value==='string'&&isIPv4(value)&&
   Number(value.split('.')[0])>0&&Number(value.split('.')[0])<224;
 function validHost(value:string){
   if(typeof value!=='string'||!value||value.length>253)return false;
@@ -25,7 +25,7 @@ function validHost(value:string){
   return value.split('.').every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))&&
     new URL('https://'+value).hostname===value;
 }
-function validFor(cert,host){
+function validFor(cert:X509Certificate,host:string){
   return !!(isIPv4(host)?cert.checkIP(host):cert.checkHost(host,{subject:'never',wildcards:false}));
 }
 function read(dir:string,name:string,limit:number){
@@ -47,7 +47,9 @@ function certificate(bytes:Buffer){
   check(x.validFromDate<=new Date()&&x.validToDate>new Date());
   return x;
 }
-function withProfile(dir,isServer,fn){
+interface ServerProfile {bind:string;identity:string;workers:Array<[string,string]>}
+interface WorkerProfile {serverSHA256:string;worker:string}
+function withProfile<Server extends boolean,T>(dir:string,isServer:Server,fn:(profile:Server extends true?ServerProfile:WorkerProfile,leaf:X509Certificate,security:typeof policy & {ca:Buffer;key:Buffer;cert:Buffer})=>T){
   try{
     check(typeof dir==='string'&&dir.length>0&&dir.length<4096&&lstatSync(dir).isDirectory());
     const text=new TextDecoder('utf-8',{fatal:true}).decode(read(dir,'transport.json',131072));
@@ -67,11 +69,11 @@ function withProfile(dir,isServer,fn){
   }catch{throw Error('Invalid pool TLS profile, certificate, key, CA or identity')}
 }
 
-export function authenticatedServer(dir,limits,handler){
+export function authenticatedServer(dir:string,limits:import('node:https').ServerOptions,handler:import('node:http').RequestListener){
   return withProfile(dir,true,({bind,identity,workers},leaf,security)=>{
     check(unicast(bind)&&validHost(identity)&&validFor(leaf,identity));
     check(Array.isArray(workers)&&workers.length>0&&workers.length<=1024);
-    const peers=new Map(),pins=new Set();
+    const peers=new Map<string,string>(),pins=new Set<string>();
     for(const pair of workers){
       check(Array.isArray(pair)&&pair.length===2);
       const [name,digest]=pair;
@@ -79,7 +81,8 @@ export function authenticatedServer(dir,limits,handler){
       peers.set(name,digest);pins.add(digest);
     }
     const server=createServer({...limits,...security,requestCert:true,handshakeTimeout:5000},handler);
-    const authorize=(socket,worker)=>{
+    const authorize=(socket:import('node:net').Socket,worker:string)=>{
+      if(!(socket instanceof TLSSocket))return false;
       if(!socket.authorized||socket.getProtocol()!=='TLSv1.3'||socket.alpnProtocol!=='http/1.1'||
          socket.getCipher()?.standardName!==CIPHER||!peers.has(worker))return false;
       const client=socket.getPeerX509Certificate();
@@ -91,19 +94,19 @@ export function authenticatedServer(dir,limits,handler){
 
 // No redirects, retries, ambient roots or environment proxy. Never place the
 // bearer token on the socket before the authenticated handshake has completed.
-export function authenticatedClient(dir,origin,worker){
+export function authenticatedClient(dir:string,origin:string,worker:string){
   return withProfile(dir,false,(data,leaf,security)=>{
     const url=new URL(origin);
     check(typeof origin==='string'&&origin===url.origin&&url.protocol==='https:'&&validHost(url.hostname)&&url.port!=='0');
     check(workerName(worker)&&worker===data.worker&&validPin(data.serverSHA256));
     const context=createSecureContext(security);
-    const checkPeer=(host,peer)=>{
+    const checkPeer=(host:string,peer:import('node:tls').PeerCertificate)=>{
       const err=checkServerIdentity(host,peer);
       if(err)return err;
       if(!validFor(new X509Certificate(peer.raw),url.hostname)||pin(peer.raw)!==data.serverSHA256)
         return Error('Untrusted pool identity');
     };
-    return (method,body,token)=>new Promise((resolve,reject)=>{
+    return (method:string,body:object,token:string)=>new Promise<unknown>((resolve,reject)=>{
       const payload=Buffer.from(JSON.stringify(body));
       if(payload.length>4096||!['job','share','status','stats'].includes(method))throw Error('Invalid worker request');
       const unavailable=()=>reject(Error('Authenticated worker transport unavailable'));
@@ -123,7 +126,7 @@ export function authenticatedClient(dir,origin,worker){
           res.destroy();return;
         }
         let size=0;
-        const chunks=[];
+        const chunks:Buffer[]=[];
         res.on('data',chunk=>{
           size+=chunk.length;
           if(size>4096){unavailable();res.destroy();return}

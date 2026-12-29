@@ -8,11 +8,11 @@ import {once} from 'node:events';
 import {MINING_CAP,MINING_REWARD} from '../ledger/emission.mjs';
 
 const phases=['open','won','claiming','claimed','paying','paid','expired'];
-const safe=n=>Number.isSafeInteger(n)&&n>=0;
-const hash=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
-const tx=s=>typeof s==='string'&&/^[A-F0-9]{64}$/.test(s);
+const safe=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
+const hash=(s:unknown):s is string=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+const tx=(s:unknown):s is string=>typeof s==='string'&&/^[A-F0-9]{64}$/.test(s);
 const pageSize=8;
-function check(ok:unknown){if(!ok)throw Error('Invalid pool record')}
+function check(ok:unknown):asserts ok{if(!ok)throw Error('Invalid pool record')}
 
 function publicView(dir:string){
   const file=join(dir,'pool.sqlite');
@@ -37,15 +37,15 @@ function publicView(dir:string){
     const earlier=db.prepare(fields+' WHERE rowid < ? ORDER BY rowid DESC LIMIT ?');
     const legacy=db.prepare('SELECT count(*) AS shares,count(*) AS units FROM shares WHERE round=?');
     const exists=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?");
-    let weighted,targets;
-    function networkTarget(id){
+    let weighted:import('node:sqlite').StatementSync|undefined,targets:import('node:sqlite').StatementSync|undefined;
+    function networkTarget(id:string){
       if(!targets&&!exists.get('work_targets'))return 18;
       targets??=db.prepare('SELECT bits FROM work_targets WHERE round=?');
       const bits=targets.get(id)?.bits??18;
       check(safe(bits)&&bits>=18&&bits<=22);
       return bits;
     }
-    function measures(id){
+    function measures(id:string){
       // The operator can activate weighted targets while the viewer stays open.
       if(!weighted&&!exists.get('work_log'))return legacy.get(id);
       weighted??=db.prepare(`SELECT count(*) AS shares,coalesce(sum(1 << (coalesce(w.bits,13)-13)),0) AS units
@@ -54,25 +54,28 @@ function publicView(dir:string){
       return weighted.get(id);
     }
     const jobs=db.prepare('SELECT count(*) AS assigned,count(result) AS returned FROM jobs WHERE round=?');
-    function project(row){
+    function project(row:Record<string,import('node:sqlite').SQLOutputValue>){
       const {id,epoch,phase,number,amount,claimId,paymentId}=row;
+      check(typeof phase==="string");
       const confirmed=['claimed','paying','paid'].includes(phase);
       check(hash(id)&&phases.includes(phase)&&safe(epoch)&&safe(number)&&number>0);
       check(confirmed?safe(amount)&&amount>0&&amount<=MINING_REWARD&&tx(claimId):amount===null&&claimId===null);
       check(phase==='paid'?tx(paymentId)&&paymentId!==claimId:paymentId===null);
       const counts=jobs.get(id),work=measures(id);
-      check(typeof counts.assigned==='number'&&typeof counts.returned==='number'&&counts.assigned<=65536&&work.shares<=counts.returned*256&&safe(work.units)&&
+      check(counts&&work&&safe(work.shares)&&typeof counts.assigned==='number'&&typeof counts.returned==='number'&&counts.assigned<=65536&&work.shares<=counts.returned*256&&safe(work.units)&&
         work.units>=work.shares&&work.units<=work.shares*8);
-      return {...row,...work,...counts,networkBits:networkTarget(id)};
+      return {...row,...work,...counts,number,networkBits:networkTarget(id)};
     }
-    function snapshot(before?){
+    function snapshot(before?:number){
       db.exec('BEGIN');
       try{
-        const {network,height}=identity.get(),stats=totals.get();
+        const stored=identity.get(),stats=totals.get();
+        check(stored&&stats);
+        const {network,height}=stored;
         check(hash(network)&&safe(height)&&Object.values(stats).every(safe)&&typeof stats.paid==='number'&&typeof stats.pending==='number'&&stats.paid+stats.pending<=MINING_CAP);
         const rows=before?earlier.all(before,pageSize+1):first.all(pageSize+1);
         const rounds=rows.slice(0,pageSize).map(project);
-        const data={network,height,stats,rounds,next:rows.length>pageSize?rounds.at(-1).number:null};
+        const data={network,height,stats,rounds,next:rows.length>pageSize?rounds.at(-1)!.number:null};
         db.exec('COMMIT');
         return data;
       }catch(error){db.exec('ROLLBACK');throw error}
@@ -96,10 +99,10 @@ function assets(){
 }
 
 // Metadata only. Prevent linking an operator to a receipt on another network.
-async function checkExplorer(node,pin:string){
+async function checkExplorer(node:string,pin:string):Promise<number|null>{
   try{
     const response=await fetch(node+'/api/status',{signal:AbortSignal.timeout(1400),redirect:'error'});
-    if(!response.ok||!response.headers.get('content-type')?.startsWith('application/json')){
+    if(!response.body||!response.ok||!response.headers.get('content-type')?.startsWith('application/json')){
       await response.body?.cancel();
       return null;
     }
@@ -115,7 +118,7 @@ async function checkExplorer(node,pin:string){
   }catch{return null}
 }
 
-export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:19748',expectedNetwork=undefined}={}){
+export async function startDashboard(dir:string,{port=19849,node='http://127.0.0.1:19748',expectedNetwork=undefined}:{port?:number;node?:string;expectedNetwork?:string}={}){
   if(!safe(port)||port>65535)throw Error('Invalid dashboard port');
   if(typeof node!=='string'||!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(node)||new URL(node).origin!==node||new URL(node).port==='0')
     throw Error('Use an IPv4 loopback node with an explicit port');
@@ -124,19 +127,19 @@ export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:1974
     view.close();
     throw Error('Pool network mismatch');
   }
-  let host,source,observedHeight,expires=0,windowStart=0,count=0;
+  let host:string,source:Promise<number|null>|undefined,observedHeight:number|undefined,expires=0,windowStart=0,count=0;
   const server=createServer({maxHeaderSize:4096,headersTimeout:5000,requestTimeout:9000},async(req,res)=>{
-    const reply=(code,type,data)=>{
+    const reply=(code:number,type:string,data:Buffer|string)=>{
       res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
         'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin'});
       res.end(data);
     };
-    const json=(status,value)=>reply(status,'application/json',JSON.stringify(value));
+    const json=(status:number,value:unknown)=>reply(status,'application/json',JSON.stringify(value));
     if(req.headers.host!==host||(req.headers.origin!==undefined&&req.headers.origin!=='http://'+host)||
       (req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-mode']!=='navigate'))
       return json(403,{error:'Use the local dashboard origin'});
-    if(req.method!=='GET')return json(405,{error:'Read-only dashboard'});
+    if(req.method!=='GET'||!req.url)return json(405,{error:'Read-only dashboard'});
     const asset=files.get(req.url);
     if(asset)return reply(200,asset.type,asset.bytes);
     const route=/^\/api\/rounds(?:\?before=([1-9]\d{0,15}))?$/.exec(req.url);
@@ -151,7 +154,7 @@ export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:1974
       const result=view.snapshot(before);
       if(typeof view.network!=='string')throw Error('Invalid worker network');
       check(result.network===view.network);
-      if(now>=expires||observedHeight!==result.height){
+      if(!source||now>=expires||observedHeight!==result.height){
         source=checkExplorer(node,view.network);
         observedHeight=result.height;
         expires=now+2000;

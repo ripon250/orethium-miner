@@ -1,3 +1,12 @@
+import type { Transaction } from '../records.mjs';
+export interface WorkRecord {start:number;bits:number;to:string;shares:number[]}
+interface Statement {
+  format:string;round:string;networkBits?:number;amount:number;records:WorkRecord[];
+  claim:Transaction & {action:{network:string;epoch:number;solution:number}};
+  payment:Transaction;
+}
+interface Expected {network:string;from:string;round:string}
+interface SignedReceipt {body:Statement;signature:string}
 // Offline paid-round verifier. Workers need only the receipt, original public
 // enrollment values and the round ID. This verifier never opens the pool DB.
 import {readFileSync,statSync} from 'node:fs';
@@ -13,9 +22,9 @@ import {certifiedBlock} from '../sdk/light10.mjs';
 
 const maxBytes=8*1024*1024;
 const message=(body:object)=>Buffer.from('ORETHIUM/POOL/PAID-ROUND/1\0'+canonical(body));
-function validate(body,expected:{network:string,from:string,round:string}){
+function validate(body:Statement,expected:{network:string,from:string,round:string}){
   check(body&&Object.keys(body).sort().join()===(Object.hasOwn(body,'networkBits')?'amount,claim,format,networkBits,payment,records,round':'amount,claim,format,payment,records,round')&&
-    (!Object.hasOwn(body,'networkBits')||(Number.isInteger(body.networkBits)&&body.networkBits>18&&body.networkBits<=22))&&
+    (!Object.hasOwn(body,'networkBits')||(Number.isInteger(body.networkBits)&&body.networkBits!>18&&body.networkBits!<=22))&&
     body.format==='OTH-SHARES-1','Invalid statement');
   const {claim,payment,amount,records,round}=body;
   const {network,from}=expected;
@@ -29,7 +38,7 @@ function validate(body,expected:{network:string,from:string,round:string}){
     isDeepStrictEqual(claim.action,{type:'mine',epoch,solution,network})&&
     round===miningChallenge(network,from,claim.nonce,epoch),'Wrong claim');
   check(Array.isArray(records)&&records.length>=1&&records.length<=65536,'Invalid work records');
-  const byAddress=new Map();
+  const byAddress=new Map<string,number>();
   let previous=-1,winner=null,units=0,shares=0;
   for(const r of records){
     check(r&&Object.keys(r).sort().join()==='bits,shares,start,to'&&r.start>previous&&validAddress(r.to)&&
@@ -51,7 +60,7 @@ function validate(body,expected:{network:string,from:string,round:string}){
     'Wrong payment plan');
   return {network,from,round,amount,shares,units,payments,claimId:claim.id,paymentId:payment.id};
 }
-export function signReceipt(body,wallet){
+export function signReceipt(body:Statement,wallet:{address:string;publicKey:string;privateKey:string}){
   const expected={network:body.claim.action.network,from:wallet.address,round:body.round};
   validate(body,expected);
   check(body.claim.publicKey===wallet.publicKey,'Different pool key');
@@ -61,7 +70,7 @@ export function signReceipt(body,wallet){
   return receipt;
 }
 
-export function verifyReceipt(receipt,expected){
+export function verifyReceipt(receipt:SignedReceipt,expected:Expected){
   check(receipt&&Object.keys(receipt).sort().join()==='body,signature'&&
     Buffer.byteLength(JSON.stringify(receipt))<=maxBytes,'Invalid receipt');
   const {body,signature}=receipt;
@@ -72,12 +81,12 @@ export function verifyReceipt(receipt,expected){
   check(bytes.toString('base64')===signature&&key.verify(message(body),bytes),'Invalid receipt signature');
   return {...summary,certifiedInclusion:false};
 }
-export async function confirmReceipt(receipt,expected,{pin,claimHeight,paymentHeight,origins}){
+export async function confirmReceipt(receipt:SignedReceipt,expected:Expected,{pin,claimHeight,paymentHeight,origins}:{pin:string;claimHeight:number;paymentHeight:number;origins:string[]}){
   const summary=verifyReceipt(receipt,expected);
   check(claimHeight>0&&claimHeight<paymentHeight,'Invalid settlement heights');
-  for(const [height,id] of [[claimHeight,summary.claimId],[paymentHeight,summary.paymentId]]){
+  for(const [height,id] of [[claimHeight,summary.claimId],[paymentHeight,summary.paymentId]] as const){
     const {block,network}=await certifiedBlock({origins,pin,height});
-    check(network===summary.network&&block.txs.some(tx=>tx.id===id),'Missing certified payment or claim');
+    check(network===summary.network&&block.txs.some((tx:{id:string})=>tx.id===id),'Missing certified payment or claim');
   }
   return {...summary,certifiedInclusion:true};
 }
@@ -91,5 +100,5 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const result=pin?await confirmReceipt(receipt,expected,{pin,claimHeight:Number(a),paymentHeight:Number(b),origins}):
       verifyReceipt(receipt,expected);
     console.log(JSON.stringify(result,null,2));
-  }catch(error){console.error(error.message);process.exitCode=1}
+  }catch(error){console.error(error instanceof Error?error.message:String(error));process.exitCode=1}
 }

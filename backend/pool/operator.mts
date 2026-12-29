@@ -5,7 +5,7 @@ import {Orethium} from '../sdk/index.mjs';
 import {coordinator,initialize} from './coordinator.mjs';
 import {serve} from './http.mjs';
 
-async function automatic(pool,password){
+async function automatic(pool:ReturnType<typeof coordinator>,password:string|undefined){
   if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('A foreground interactive terminal is required');
   const {policy,run}=pool.reviewAutomatic();
   console.log(JSON.stringify(policy,null,2));
@@ -24,7 +24,7 @@ async function automatic(pool,password){
     if(answer!=='AUTO PAY')return {canceled:true};
     await run(password,controller.signal);
   }catch(error){
-    if(!controller.signal.aborted||error.name!=='AbortError'){
+    if(!controller.signal.aborted||!(error instanceof Error)||error.name!=='AbortError'){
       console.error('Automatic settlement stopped. Check report and reconcile any outstanding IDs manually.');
       throw error;
     }
@@ -39,7 +39,7 @@ async function automatic(pool,password){
 /** @param {string[]} argv */
 async function main(argv:string[]) {
   const [action,folder,...args]=argv;
-  const count={init:[0],serve:[0],'serve-tls':[1],report:[0,1],enroll:[3],target:[2],receipt:[2],revoke:[1],claim:[1],pay:[2],auto:[0]};
+  const count:Record<string,number[]>={init:[0],serve:[0],'serve-tls':[1],report:[0,1],enroll:[3],target:[2],receipt:[2],revoke:[1],claim:[1],pay:[2],auto:[0]};
   if(!folder||!Object.hasOwn(count,action)||!count[action].includes(args.length))
     throw Error('Usage: node pool/operator.mjs init|serve|serve-tls|report|enroll|target|revoke|claim|pay|auto|receipt <dedicated-directory> [arguments]. See pool/README.md.');
   const dir=resolve(folder),node=new Orethium(process.env.OTH_POOL_NODE);
@@ -82,4 +82,4 @@ async function main(argv:string[]) {
   }finally{pool.close()}
 }
 try{console.log(JSON.stringify(await main(process.argv.slice(2)),null,2))}
-catch(e){console.error(e.message);process.exitCode=1}
+catch(e){console.error(e instanceof Error?e.message:String(e));process.exitCode=1}

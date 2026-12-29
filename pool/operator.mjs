@@ -24,7 +24,7 @@ async function automatic(pool,password){
     if(answer!=='AUTO PAY')return {canceled:true};
     await run(password,controller.signal);
   }catch(error){
-    if(!controller.signal.aborted||error.name!=='AbortError'){
+    if(!controller.signal.aborted||!(error instanceof Error)||error.name!=='AbortError'){
       console.error('Automatic settlement stopped. Check report and reconcile any outstanding IDs manually.');
       throw error;
     }
@@ -82,4 +82,4 @@ async function main(argv) {
   }finally{pool.close()}
 }
 try{console.log(JSON.stringify(await main(process.argv.slice(2)),null,2))}
-catch(e){console.error(e.message);process.exitCode=1}
+catch(e){console.error(e instanceof Error?e.message:String(e));process.exitCode=1}

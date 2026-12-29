@@ -2,9 +2,9 @@
 
 The same foreground worker accepts solo wallet jobs and pool tickets on desktops, Android and iOS. No miner starts when the app opens. Work consumes CPU and battery. Stop if the device gets warm.
 
-## Verify build 19 before pairing
+## Verify build 20 before pairing
 
-On a trusted computer, keep the signed `Orethium-0.11.0-Builds.json` in the same directory as your download. From a trusted source checkout with the independently confirmed key pin, run `node tools/verify-downloads.mjs ../downloads Orethium-Miner-0.11.0-Offline.html`. Replace the directory and file name for other packages. The miner's Licenses panel shows build 19. For Android, check the installed package's build code and verify the signing identity before updating.
+On a trusted computer, keep the signed `Orethium-0.11.0-Builds.json` in the same directory as your download. From a trusted source checkout with the independently confirmed key pin, run `node tools/verify-downloads.mjs ../downloads Orethium-Miner-0.11.0-Offline.html`. Replace the directory and file name for other packages. The miner's Licenses panel shows build 20. For Android, check the installed package's build code and verify the signing identity before updating.
 
 Compare the full network ID and reward address with the local wallet before starting work. The totals on a paired device come from the wallet relay. Confirm a reward against its receipt in the wallet or explorer before relying on it.
 

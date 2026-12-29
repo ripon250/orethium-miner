@@ -13,11 +13,11 @@ const policy={
   minVersion:/** @type {const} */ ('TLSv1.3'),maxVersion:/** @type {const} */ ('TLSv1.3'),ecdhCurve:GROUP,ciphers:CIPHER,
   rejectUnauthorized:true,ALPNProtocols:['http/1.1']
 };
-const pin=der=>createHash('sha256').update(der).digest('hex');
-const validPin=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
-const workerName=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(value);
-const check=value=>{if(!value)throw Error('Invalid worker TLS configuration')};
-const unicast=value=>typeof value==='string'&&isIPv4(value)&&
+const pin=(der)=>createHash('sha256').update(der).digest('hex');
+const validPin= (value)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+const workerName= (value)=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(value);
+const check= (value)=>{if(!value)throw Error('Invalid worker TLS configuration')};
+const unicast= (value)=>typeof value==='string'&&isIPv4(value)&&
   Number(value.split('.')[0])>0&&Number(value.split('.')[0])<224;
 function validHost(value){
   if(typeof value!=='string'||!value||value.length>253)return false;
@@ -80,6 +80,7 @@ export function authenticatedServer(dir,limits,handler){
     }
     const server=createServer({...limits,...security,requestCert:true,handshakeTimeout:5000},handler);
     const authorize=(socket,worker)=>{
+      if(!(socket instanceof TLSSocket))return false;
       if(!socket.authorized||socket.getProtocol()!=='TLSv1.3'||socket.alpnProtocol!=='http/1.1'||
          socket.getCipher()?.standardName!==CIPHER||!peers.has(worker))return false;
       const client=socket.getPeerX509Certificate();

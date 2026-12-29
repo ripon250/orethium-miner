@@ -23,7 +23,7 @@ export function shareChecker(round,bits){
   if(typeof round!=='string'||!/^[a-f0-9]{64}$/.test(round))throw Error('Invalid round');
   const input=Buffer.alloc(36);
   input.write(round,0,32,'hex');
-  return n=>{
+  return (n)=>{
     input.writeUInt32BE(n,32);
     const prefix=createHash('sha256').update(input).digest().readUInt16BE(0);
     return (prefix>>>(16-bits))===0;
