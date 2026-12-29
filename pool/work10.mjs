@@ -5,7 +5,7 @@ import {HALVING_SLOTS} from '../ledger/emission.mjs';
 export const RANGE=65536,SHARE_BITS=13;
 // A two-year UTC era can include a leap day. HTTP Retry-After uses whole seconds.
 export const MAX_WAIT_SECONDS=Math.ceil(731*86400/HALVING_SLOTS);
-export const isTarget=n=>Number.isInteger(n)&&n>=13&&n<=16;
+export const isTarget=(n)=>Number.isInteger(n)&&n>=13&&n<=16;
 export function weight(bits){
   if(!isTarget(bits))throw Error('Invalid pool target');
   return 2**(bits-SHARE_BITS);

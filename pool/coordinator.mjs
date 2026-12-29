@@ -176,7 +176,7 @@ export function coordinator(dir,node){
     check(mode===0||isTarget(mode),'Invalid stored worker target');
     if(mode)return {mode,bits:mode};
     const samples=all('SELECT elapsed FROM work_log WHERE name=? AND elapsed IS NOT NULL ORDER BY created DESC,rowid DESC LIMIT 5',name);
-    return {mode:'auto',bits:adaptiveTarget(samples.map(row=>row.elapsed))};
+    return {mode:'auto',bits:adaptiveTarget(samples.map(row=>storedNumber(row.elapsed)))};
   }
   db.exec('CREATE TABLE IF NOT EXISTS work_targets(round TEXT PRIMARY KEY,bits INTEGER NOT NULL CHECK(bits BETWEEN 18 AND 22)) STRICT');
   function networkTarget(round){
@@ -185,7 +185,7 @@ export function coordinator(dir,node){
     return bits;
   }
   const targetField=round=>networkTarget(round)>18?{networkBits:networkTarget(round)}:{};
-  const targetForJob=(round,start)=>get('SELECT bits FROM work_log WHERE round=? AND start=?',round,start)?.bits??SHARE_BITS;
+  const targetForJob=(round,start)=>storedNumber(get('SELECT bits FROM work_log WHERE round=? AND start=?',round,start)?.bits??SHARE_BITS);
   async function snapshot(){
     const s=await node.status();
     check(!s.readOnly,'Use a writable full node for pool work');

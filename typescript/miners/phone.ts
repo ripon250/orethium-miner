@@ -1,8 +1,10 @@
 /// <reference path="../wallets/platform.d.ts" />
+import type { Pair, Work } from './proof.js';
+type Session = {sending?:boolean;cancel?:()=>void;refresh?:number};
 import qrModule from 'jsqr';
 import {classify, parseRequest, parsePair, parseRelay} from './proof.js';
 
-const get = id => document.getElementById(id);
+const get = (id: string) => document.getElementById(id)!;
 // jsqr exports the function directly in CommonJS and as a default in ESM.
 const jsQR = typeof qrModule === 'function' ? qrModule : qrModule.default;
 function miningControls() {
@@ -19,11 +21,11 @@ function miningControls() {
 }
 const {request, file, budget, startButton, stopButton, checkButton, clearButton, gentleOption} = miningControls();
 const limit = 55_000, cap = 2_097_152;
-let item, test, timer, running = false, next = 0, attempts = 0, started = 0, workKey = '';
-let shares = [], pooled = false, thermal = '', gentle = false, importing = false;
-let pair, session, submitted = '', requestId = 0;
-const status = text => { get('state').textContent = text; };
-const message = text => { get('message').textContent = text; };
+let item: Work|undefined, test: ReturnType<typeof classify>|undefined, timer: ReturnType<typeof setTimeout>, running = false, next = 0, attempts = 0, started = 0, workKey = '';
+let shares: number[] = [], pooled = false, thermal = '', gentle = false, importing = false;
+let pair: Pair|undefined, session: Session|undefined, submitted = '', requestId = 0;
+const status = (text: string) => { get('state').textContent = text; };
+const message = (text: string) => { get('message').textContent = text; };
 const elapsed = () => Math.max(0,performance.now()-started);
 function update() {
   const ms = pair ? elapsed() : Math.min(limit,elapsed());
@@ -32,7 +34,7 @@ function update() {
   get('rate').textContent = ms ? (attempts/ms).toFixed(2) : '0.00';
   get('shares').textContent = pooled ? String(shares.length) : '—';
   if(pair && running) budget.removeAttribute('value');
-  else budget.value = pair ? 0 : Math.max(ms/limit,pooled ? (next-item.start)/item.count : attempts/cap);
+  else budget.value = pair ? 0 : Math.max(ms/limit,item && item.format!=='OTH-WORK-1' ? (next-item.start)/item.count : attempts/cap);
 }
 function controls() {
   get('work-step').textContent=item||pair?'03':'02';
@@ -100,7 +102,7 @@ function review(text:string) {
       get('target').textContent='Wallet receiving all rewards';
       get('recipient').textContent=pair.from;
       get('network').textContent=pair.network;
-      get('endpoint').textContent='127.0.0.1:'+pair.port;
+      get('endpoint').textContent='127.0.0.1:'+pair!.port;
       get('epoch').textContent=get('nonce').textContent=get('bits').textContent='—';
       get('time').textContent='0 s';
       get('review').hidden=false;
@@ -117,50 +119,50 @@ function review(text:string) {
     test = classify(item);
     get('pool').hidden=!pooled;
     get('target').textContent=pooled?'Pool claim wallet':'Recipient';
-    get('payout').textContent=item.payout||'';
+    get('payout').textContent=item.format==='OTH-WORK-1'?'':item.payout;
     const bits=item.shareBits??13;
-    get('bits').textContent=item.networkBits??18;
+    get('bits').textContent=String(item.networkBits??18);
     get('shares').textContent=pooled?'0':'—';
-    get('worker').textContent=pooled?item.worker+' · '+item.count.toLocaleString('en-US')+' attempts · '+bits+'-bit shares · '+2**(bits-13)+'× weight':'';
+    get('worker').textContent=item.format!=='OTH-WORK-1'?item.worker+' · '+item.count.toLocaleString('en-US')+' attempts · '+bits+'-bit shares · '+2**(bits-13)+'× weight':'';
     get('proof').classList.toggle('packet',pooled);
     get('return').textContent=pooled?'Return this complete JSON to the desktop worker. Only the pool operator can claim the reward and approve payments.':'Enter these digits on the desktop. Check the current payout before signing. A new nonce or epoch needs a new job.';
     get('output-title').textContent=pooled?'Worker response':'Decimal proof';
     request.value = JSON.stringify(item);
     get('recipient').textContent = item.from;
     get('network').textContent = item.network;
-    get('epoch').textContent = item.epoch;
-    get('nonce').textContent = item.nonce;
+    get('epoch').textContent = String(item.epoch);
+    get('nonce').textContent = String(item.nonce);
     get('review').hidden = false;
     status('Ready for review');
     controls();
-  } catch (e) { message(e.message); }
+  } catch (e) { message((e instanceof Error ? e.message : String(e))); }
 }
 
 const relayFailure='Local relay unavailable. Check the pairing, wallet and loopback connection.';
-const jobKey=job=>[job.nonce,job.epoch,job.networkBits??18].join('/');
-function nativeCall(run,body:string) {
+const jobKey=(job: Work)=>[job.nonce,job.epoch,job.networkBits??18].join('/');
+function nativeCall(run: Session,body:string) {
   // The native bridges accept only proof requests at one literal loopback path.
   const id=++requestId;
   const ios=window.webkit?.messageHandlers?.proofRelay;
   if(ios) {
     run.cancel=()=>{void ios.postMessage({cancel:id}).catch(()=>{});};
-    return ios.postMessage({id,port:pair.port,body});
+    return ios.postMessage({id,port:pair!.port,body});
   }
-  return new Promise((resolve,reject)=>{
+  return new Promise<{code:number;text:string}>((resolve,reject)=>{
     window.othRelayResult=(key,code,text)=>{
       if(key===id) resolve({code,text});
     };
     run.cancel=()=>{
-      window.OthRelay.cancel(id);
+      window.OthRelay!.cancel(id);
       reject(Error(relayFailure));
     };
-    window.OthRelay.post(id,pair.port,body);
+    window.OthRelay!.post(id,pair!.port,body);
   });
 }
-async function browserCall(run,body:string) {
+async function browserCall(run: Session,body:string) {
   const abort=new AbortController();
   run.cancel=()=>abort.abort();
-  const response=await fetch('http://127.0.0.1:'+pair.port+'/api/mining/worker',{
+  const response=await fetch('http://127.0.0.1:'+pair!.port+'/api/mining/worker',{
     method:'POST',headers:{'Content-Type':'application/json'},body,credentials:'omit',
     cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal
   });
@@ -177,10 +179,10 @@ async function browserCall(run,body:string) {
   }
   return {code:response.status,text:new TextDecoder('utf-8',{fatal:true}).decode(data.subarray(0,size))};
 }
-async function poll(run:{sending:boolean;cancel?:()=>void;refresh?:number},proof?:object) {
+async function poll(run:Session,proof?:object) {
   if(run!==session) return;
   if(document.hidden) return stop('Paused while hidden');
-  const body=JSON.stringify({token:pair.token,...proof});
+  const body=JSON.stringify({token:pair!.token,...proof});
   run.sending=!!proof;
   const timeout=setTimeout(()=>run.cancel?.(),9000);
   try {
@@ -198,7 +200,7 @@ async function poll(run:{sending:boolean;cancel?:()=>void;refresh?:number},proof
       return;
     }
     if(!result.code) throw Error(relayFailure);
-    const {job,claims,earned,nextUnlockAt}=parseRelay(result.text,pair);
+    const {job,claims,earned,nextUnlockAt}=parseRelay(result.text,pair!);
     if(result.code!==200) throw Error('Local relay declined the request ('+result.code+').');
     get('claims').textContent=claims.toLocaleString('en-US');
     get('earned').textContent=(earned/1e6).toLocaleString('en-US',{maximumFractionDigits:6})+' OTH';
@@ -224,7 +226,7 @@ async function poll(run:{sending:boolean;cancel?:()=>void;refresh?:number},proof
     timer=setTimeout(search,0);
   } catch(error) {
     if(run!==session) return;
-    get('issue').textContent=error.message;
+    get('issue').textContent=(error instanceof Error ? error.message : String(error));
     get('issue').hidden=false;
     stop('Relay stopped');
   } finally {
@@ -239,8 +241,9 @@ async function poll(run:{sending:boolean;cancel?:()=>void;refresh?:number},proof
 function search() {
   if (!running) return;
   if (document.hidden) return stop('Paused while hidden');
-  if (pair && performance.now()>=session.refresh) return void poll(session);
+  if (pair && session && performance.now()>=(session.refresh??0)) return void poll(session);
   if (!pair && (elapsed() >= limit || attempts >= cap)) return stop('Limit reached');
+  if(!test || !item || (pair && !session))return stop('Work unavailable');
   // One short foreground burst followed by a longer idle interval.
   const end = Math.min(pair ? Infinity : started + limit,performance.now()+(gentle?3:6));
   const burstLimit = pair ? Infinity : cap;
@@ -255,10 +258,10 @@ function search() {
       submitted=jobKey(item);
       status('Returning proof');
       update();
-      return void poll(session,{nonce:item.nonce,epoch:item.epoch,solution:candidate});
+      return void poll(session!,{nonce:item.nonce,epoch:item.epoch,solution:candidate});
     }
-    if (solved || (pooled && next===item.start+item.count)) {
-      get('proof').textContent = pooled ? JSON.stringify({round:item.round,start:item.start,shares}) : String(candidate);
+    if (solved || (item.format!=='OTH-WORK-1' && next===item.start+item.count)) {
+      get('proof').textContent = item.format!=='OTH-WORK-1' ? JSON.stringify({round:item.round,start:item.start,shares}) : String(candidate);
       get('result').hidden = false;
       stop(pooled?shares.length+' shares · '+(solved?'Solution':'Range done'):'Proof ready');
       get('proof').focus({preventScroll:true});
@@ -281,7 +284,7 @@ startButton.addEventListener('click',event => {
   if(pair) {
     get('issue').hidden=true;
     status('Connecting to wallet');
-    session={};
+    session={sending:false};
     return void poll(session);
   }
   timer = setTimeout(search,30);
@@ -321,6 +324,7 @@ async function readImage(blob:Blob) {
     canvas.width = Math.round(img.naturalWidth*scale);
     canvas.height = Math.round(img.naturalHeight*scale);
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)throw Error('Image reader unavailable.');
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     const frame = ctx.getImageData(0,0,canvas.width,canvas.height);
     const decoded = jsQR(frame.data,canvas.width,canvas.height);
@@ -329,7 +333,7 @@ async function readImage(blob:Blob) {
   } finally { URL.revokeObjectURL(url); }
 }
 file.addEventListener('change',async () => {
-  const input = file.files[0];
+  const input = file.files![0];
   if (!input || running || importing) return;
   importing = true;
   invalidate();
@@ -342,7 +346,7 @@ file.addEventListener('change',async () => {
     review(text);
   } catch (e) {
     status('Awaiting request');
-    message(e.message);
+    message((e instanceof Error ? e.message : String(e)));
   } finally {
     file.value = '';
     importing = false;

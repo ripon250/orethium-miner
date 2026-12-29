@@ -1,16 +1,20 @@
+type Round = {id:string;number:number;epoch:number;phase:keyof typeof info;shares:number;units:number;
+  networkBits:number;amount:number|null;assigned:number;returned:number;claimId:string|null;paymentId:string|null};
+type Dashboard = {network:string;rounds:Round[];next:number|null;explorer:{height:number;origin:string}|null;
+  stats:{enrolled:number;rounds:number;paidRounds:number;pending:number;paid:number}};
 import {icon} from '../web/icons.js';
 
-const el=id=>document.getElementById(id);
-const button=id=>{
+const el=(id: string)=>document.getElementById(id)!;
+const button=(id: string)=>{
   const node=el(id);
   if(!(node instanceof HTMLButtonElement))throw Error('Missing dashboard button');
   return node;
 };
 const set=(id:string,text:string)=>{el(id).textContent=text};
-const fmt=n=>n.toLocaleString('en-US');
-const money=n=>fmt(Math.floor(n/1e6))+'.'+String(n%1e6).padStart(6,'0');
+const fmt=(n: number)=>n.toLocaleString('en-US');
+const money=(n: number)=>fmt(Math.floor(n/1e6))+'.'+String(n%1e6).padStart(6,'0');
 const mark=(node:Element,glyph:string)=>node.insertAdjacentHTML('beforeend',icon(glyph,16));
-for(const i of document.querySelectorAll('[data-icon]'))mark(i,i.getAttribute('data-icon'));
+for(const i of document.querySelectorAll('[data-icon]'))mark(i,i.getAttribute('data-icon')!);
 const info={
   open:'Accepting work. The coordinator counts checked shares, including shares from a solution ticket.',
   won:'A solution has closed this round. A pool operator must still submit the claim while the work is eligible.',
@@ -21,8 +25,8 @@ const info={
   expired:'The work expired before a successful claim. This round earns no reward.'
 };
 const pageStack=[0];
-let data,selected,loading=false,previous='',timer;
-const create=<K extends keyof HTMLElementTagNameMap>(tag:K,cls?:string,text?:string)=>{
+let data: Dashboard,selected: string|null|undefined,loading=false,previous='',timer: ReturnType<typeof setTimeout>;
+const create=<K extends keyof HTMLElementTagNameMap>(tag:K,cls?:string|null,text?:string)=>{
   const node=document.createElement(tag);
   if(cls)node.className=cls;
   if(text!==undefined)node.textContent=text;
@@ -34,7 +38,7 @@ function empty(id:string,title:string,text:string,glyph:string){
   box.append(create('b',null,title),create('p',null,text));
   el(id).replaceChildren(box);
 }
-function receipt(label:string,id:string){
+function receipt(label:string,id:string|null){
   const item=create('div','receipt');
   item.append(create('span',null,label));
   if(!id){item.append(create('small',null,'No final receipt'));return item}
@@ -64,7 +68,7 @@ function receipt(label:string,id:string){
   item.append(link,button);
   return item;
 }
-function showRecord(row){
+function showRecord(row?: Round){
   selected=row?.id;
   el('waiting').hidden=!!row;
   el('phase').hidden=el('record').hidden=!row;
@@ -137,7 +141,7 @@ async function refresh(direction=0){
     const next=await response.json();
     if(data&&next.network!==data.network)throw Error();
     data=next;
-    if(direction>0)pageStack.push(cursor);
+    if(direction>0)pageStack.push(cursor!);
     if(direction<0)pageStack.pop();
     if(direction)selected=null;
     render();

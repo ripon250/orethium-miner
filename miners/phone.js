@@ -2,7 +2,7 @@
 import qrModule from 'jsqr';
 import {classify, parseRequest, parsePair, parseRelay} from './proof.js';
 
-const get = id => document.getElementById(id);
+const get = (id) => document.getElementById(id);
 // jsqr exports the function directly in CommonJS and as a default in ESM.
 const jsQR = typeof qrModule === 'function' ? qrModule : qrModule.default;
 function miningControls() {
@@ -22,8 +22,8 @@ const limit = 55_000, cap = 2_097_152;
 let item, test, timer, running = false, next = 0, attempts = 0, started = 0, workKey = '';
 let shares = [], pooled = false, thermal = '', gentle = false, importing = false;
 let pair, session, submitted = '', requestId = 0;
-const status = text => { get('state').textContent = text; };
-const message = text => { get('message').textContent = text; };
+const status = (text) => { get('state').textContent = text; };
+const message = (text) => { get('message').textContent = text; };
 const elapsed = () => Math.max(0,performance.now()-started);
 function update() {
   const ms = pair ? elapsed() : Math.min(limit,elapsed());
@@ -32,7 +32,7 @@ function update() {
   get('rate').textContent = ms ? (attempts/ms).toFixed(2) : '0.00';
   get('shares').textContent = pooled ? String(shares.length) : '—';
   if(pair && running) budget.removeAttribute('value');
-  else budget.value = pair ? 0 : Math.max(ms/limit,pooled ? (next-item.start)/item.count : attempts/cap);
+  else budget.value = pair ? 0 : Math.max(ms/limit,item && item.format!=='OTH-WORK-1' ? (next-item.start)/item.count : attempts/cap);
 }
 function controls() {
   get('work-step').textContent=item||pair?'03':'02';
@@ -117,27 +117,27 @@ function review(text) {
     test = classify(item);
     get('pool').hidden=!pooled;
     get('target').textContent=pooled?'Pool claim wallet':'Recipient';
-    get('payout').textContent=item.payout||'';
+    get('payout').textContent=item.format==='OTH-WORK-1'?'':item.payout;
     const bits=item.shareBits??13;
-    get('bits').textContent=item.networkBits??18;
+    get('bits').textContent=String(item.networkBits??18);
     get('shares').textContent=pooled?'0':'—';
-    get('worker').textContent=pooled?item.worker+' · '+item.count.toLocaleString('en-US')+' attempts · '+bits+'-bit shares · '+2**(bits-13)+'× weight':'';
+    get('worker').textContent=item.format!=='OTH-WORK-1'?item.worker+' · '+item.count.toLocaleString('en-US')+' attempts · '+bits+'-bit shares · '+2**(bits-13)+'× weight':'';
     get('proof').classList.toggle('packet',pooled);
     get('return').textContent=pooled?'Return this complete JSON to the desktop worker. Only the pool operator can claim the reward and approve payments.':'Enter these digits on the desktop. Check the current payout before signing. A new nonce or epoch needs a new job.';
     get('output-title').textContent=pooled?'Worker response':'Decimal proof';
     request.value = JSON.stringify(item);
     get('recipient').textContent = item.from;
     get('network').textContent = item.network;
-    get('epoch').textContent = item.epoch;
-    get('nonce').textContent = item.nonce;
+    get('epoch').textContent = String(item.epoch);
+    get('nonce').textContent = String(item.nonce);
     get('review').hidden = false;
     status('Ready for review');
     controls();
-  } catch (e) { message(e.message); }
+  } catch (e) { message((e instanceof Error ? e.message : String(e))); }
 }
 
 const relayFailure='Local relay unavailable. Check the pairing, wallet and loopback connection.';
-const jobKey=job=>[job.nonce,job.epoch,job.networkBits??18].join('/');
+const jobKey=(job)=>[job.nonce,job.epoch,job.networkBits??18].join('/');
 function nativeCall(run,body) {
   // The native bridges accept only proof requests at one literal loopback path.
   const id=++requestId;
@@ -224,7 +224,7 @@ async function poll(run,proof) {
     timer=setTimeout(search,0);
   } catch(error) {
     if(run!==session) return;
-    get('issue').textContent=error.message;
+    get('issue').textContent=(error instanceof Error ? error.message : String(error));
     get('issue').hidden=false;
     stop('Relay stopped');
   } finally {
@@ -239,8 +239,9 @@ async function poll(run,proof) {
 function search() {
   if (!running) return;
   if (document.hidden) return stop('Paused while hidden');
-  if (pair && performance.now()>=session.refresh) return void poll(session);
+  if (pair && session && performance.now()>=(session.refresh??0)) return void poll(session);
   if (!pair && (elapsed() >= limit || attempts >= cap)) return stop('Limit reached');
+  if(!test || !item || (pair && !session))return stop('Work unavailable');
   // One short foreground burst followed by a longer idle interval.
   const end = Math.min(pair ? Infinity : started + limit,performance.now()+(gentle?3:6));
   const burstLimit = pair ? Infinity : cap;
@@ -257,8 +258,8 @@ function search() {
       update();
       return void poll(session,{nonce:item.nonce,epoch:item.epoch,solution:candidate});
     }
-    if (solved || (pooled && next===item.start+item.count)) {
-      get('proof').textContent = pooled ? JSON.stringify({round:item.round,start:item.start,shares}) : String(candidate);
+    if (solved || (item.format!=='OTH-WORK-1' && next===item.start+item.count)) {
+      get('proof').textContent = item.format!=='OTH-WORK-1' ? JSON.stringify({round:item.round,start:item.start,shares}) : String(candidate);
       get('result').hidden = false;
       stop(pooled?shares.length+' shares · '+(solved?'Solution':'Range done'):'Proof ready');
       get('proof').focus({preventScroll:true});
@@ -281,7 +282,7 @@ startButton.addEventListener('click',event => {
   if(pair) {
     get('issue').hidden=true;
     status('Connecting to wallet');
-    session={};
+    session={sending:false};
     return void poll(session);
   }
   timer = setTimeout(search,30);
@@ -321,6 +322,7 @@ async function readImage(blob) {
     canvas.width = Math.round(img.naturalWidth*scale);
     canvas.height = Math.round(img.naturalHeight*scale);
     const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    if(!ctx)throw Error('Image reader unavailable.');
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     const frame = ctx.getImageData(0,0,canvas.width,canvas.height);
     const decoded = jsQR(frame.data,canvas.width,canvas.height);
@@ -342,7 +344,7 @@ file.addEventListener('change',async () => {
     review(text);
   } catch (e) {
     status('Awaiting request');
-    message(e.message);
+    message((e instanceof Error ? e.message : String(e)));
   } finally {
     file.value = '';
     importing = false;

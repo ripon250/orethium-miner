@@ -149,6 +149,7 @@ export async function startDashboard(dir,{port=19849,node='http://127.0.0.1:1974
     try{
       // Do not hold a database read transaction across any network operation.
       const result=view.snapshot(before);
+      if(typeof view.network!=='string')throw Error('Invalid worker network');
       check(result.network===view.network);
       if(now>=expires||observedHeight!==result.height){
         source=checkExplorer(node,view.network);

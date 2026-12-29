@@ -29,11 +29,16 @@ const html = text('template.html').replace('@CSS_HASH@',pin(css)).replace('@JS_H
 // The standalone node authenticates its own bundled fallback even without
 // the adjacent signed artifact catalog. Keep the fallback pin in sync.
 const registry = file('../services/downloads.mjs');
+const editable = file('../backend/services/downloads.mts');
 const source = readFileSync(registry,'utf8');
 const field = /^export const MINER_SHA256='[a-f0-9]{64}';$/gm;
 if (source.match(field)?.length !== 1) throw Error('Expected a single offline miner digest in services/downloads.mjs');
 const digest = createHash('sha256').update(html).digest('hex');
 const next = source.replace(field, `export const MINER_SHA256='${digest}';`);
+const original = readFileSync(editable,'utf8');
+if(original.match(field)?.length!==1) throw Error('Invalid miner pin in backend');
+const updated=original.replace(field, `export const MINER_SHA256='${digest}';`);
 writeFileSync(file('phone.html'),html);
+if(updated!==original)writeFileSync(editable,updated);
 if (next !== source) writeFileSync(registry,next);
 console.log('Wrote miners/phone.html',Buffer.byteLength(html),'bytes');

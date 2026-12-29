@@ -1,14 +1,14 @@
 import {icon} from '../web/icons.js';
 
-const el=id=>document.getElementById(id);
-const button=id=>{
+const el=(id)=>document.getElementById(id);
+const button=(id)=>{
   const node=el(id);
   if(!(node instanceof HTMLButtonElement))throw Error('Missing dashboard button');
   return node;
 };
 const set=(id,text)=>{el(id).textContent=text};
-const fmt=n=>n.toLocaleString('en-US');
-const money=n=>fmt(Math.floor(n/1e6))+'.'+String(n%1e6).padStart(6,'0');
+const fmt=(n)=>n.toLocaleString('en-US');
+const money=(n)=>fmt(Math.floor(n/1e6))+'.'+String(n%1e6).padStart(6,'0');
 const mark=(node,glyph)=>node.insertAdjacentHTML('beforeend',icon(glyph,16));
 for(const i of document.querySelectorAll('[data-icon]'))mark(i,i.getAttribute('data-icon'));
 const info={

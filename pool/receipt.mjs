@@ -12,7 +12,7 @@ import {split} from './split.mjs';
 import {certifiedBlock} from '../sdk/light10.mjs';
 
 const maxBytes=8*1024*1024;
-const message=body=>Buffer.from('ORETHIUM/POOL/PAID-ROUND/1\0'+canonical(body));
+const message=(body)=>Buffer.from('ORETHIUM/POOL/PAID-ROUND/1\0'+canonical(body));
 function validate(body,expected){
   check(body&&Object.keys(body).sort().join()===(Object.hasOwn(body,'networkBits')?'amount,claim,format,networkBits,payment,records,round':'amount,claim,format,payment,records,round')&&
     (!Object.hasOwn(body,'networkBits')||(Number.isInteger(body.networkBits)&&body.networkBits>18&&body.networkBits<=22))&&

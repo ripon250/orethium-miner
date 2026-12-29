@@ -1,7 +1,7 @@
 import {MINING_REWARD} from '../ledger/emission.mjs';
 import {validAddress} from '../ledger/signatures.mjs';
 const check=(ok,message)=>{if(!ok)throw Error(message)};
-const counter=n=>Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
+const counter=(n)=>Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0);
 // Proportional, zero fee. BigInt prevents losing a micro-unit in large products.
 // Largest remainders first, then stable ASCII order for equal residuals.
 export function split(amount,counts){
