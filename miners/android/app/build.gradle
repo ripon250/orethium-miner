@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+def packagedPage = layout.buildDirectory.dir('generated/phoneAssets')
+tasks.register('prepareMiner', Sync) {
+    from('../../phone.html')
+    into(packagedPage)
+}
+def packagedIcon = layout.buildDirectory.dir('generated/phoneLogo')
+tasks.register('prepareMinerIcon', Sync) {
+    from('../../../web/assets/oth.png') { into 'drawable-nodpi' }
+    into(packagedIcon)
+}
+android {
+    namespace 'dev.orethium.phoneminer'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.orethium.phoneminer'
+        minSdk 28
+        targetSdk 36
+        versionCode 18
+        versionName '0.11.0'
+    }
+    sourceSets.main.assets.srcDir(packagedPage)
+    sourceSets.main.res.srcDir(packagedIcon)
+}
+tasks.named('preBuild').configure { dependsOn('prepareMiner', 'prepareMinerIcon') }

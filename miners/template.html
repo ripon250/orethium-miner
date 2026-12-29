@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@JS_HASH@'; style-src 'sha256-@CSS_HASH@'; font-src data:; img-src blob: data:; connect-src http://127.0.0.1:*/api/mining/worker; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0b16">
+<title>Orethium · Device miner</title>
+<style>@STYLE@</style>
+</head>
+<body>
+<main>
+  <header><b>@MARK@Ore<span>thium</span></b><span class="local" id="mode">Offline</span></header>
+  <div class="intro"><p class="kicker">Local devnet / Foreground CPU</p>
+    <h1>Device <span>miner</span></h1>
+  </div>
+  <section>
+    <div class="row"><h2><i>01</i>Work request</h2><button id="clear">Clear</button></div>
+    <label class="picker"><input id="file" type="file" accept=".json,.txt,image/png,image/jpeg,image/webp,application/json,text/plain">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M8 8h3v3H8zM14 8h2v2m-8 4h3v2m3-2h2v2h-2z"/></svg>
+      QR screenshot or JSON file
+    </label>
+    <label for="request">Or paste the desktop request</label>
+    <textarea id="request" rows="2" maxlength="2048" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Pairing code, wallet job or pool ticket"></textarea>
+    <button id="check">Review request <span>→</span></button>
+    <p id="message" role="alert"></p>
+    <p class="quiet private">For continuous mining, use a private pairing code from your wallet’s mining page. For one offline job, use a public ticket. Never paste signing keys or backups.</p>
+  </section>
+  <section id="review" hidden>
+    <h2><i>02</i>Confirm details</h2>
+    <label id="target">Recipient</label><b id="recipient"></b>
+    <div id="pool" hidden><label>Worker payout address</label><b id="payout"></b><p id="worker"></p></div>
+    <div class="metrics"><div>Epoch<strong id="epoch"></strong></div><div>Nonce<strong id="nonce"></strong></div>
+    <div>Work bits<strong id="bits">18</strong></div></div>
+    <details><summary>Network ID</summary><p id="network"></p></details>
+    <p class="quiet" id="offline-note">Check the address, nonce and epoch against the desktop. Offline jobs cannot see available rewards.</p>
+    <div id="pair" hidden>
+      <p class="quiet private">Match the reward address and network with your wallet. Confirm the local relay <b id="endpoint"></b>. Keep your wallet open to sign claims. Only the pairing code and proofs leave this miner.</p>
+      <p class="quiet">Use the same device or a trusted loopback tunnel. Android over USB requires ADB reverse. Clear this code after use and end pairing in your wallet.</p>
+    </div>
+  </section>
+  <section class="work">
+    <div class="row"><h2><i id="work-step">02</i>Device work</h2><span id="state" role="status">Awaiting request</span></div>
+    <progress id="budget" max="1" value="0" aria-label="Session budget used"></progress>
+    <div class="row"><p><b id="attempts">0</b> attempts</p><p id="time">0 / 55 s</p></div>
+    <div class="metrics"><div>kH/s<strong id="rate">0.00</strong></div><div>Shares<strong id="shares">—</strong></div>
+    <div>Thermal<strong id="thermal">N/A</strong></div></div>
+    <div id="totals" hidden><div class="row"><p>Finalized claims</p><b id="claims">0</b></div><div class="row"><p>Wallet rewards</p><b id="earned">0 OTH</b></div></div>
+    <p id="issue" role="alert" hidden></p>
+    <p id="thermal-note" role="alert" hidden>Device too warm. Wait until it cools, then start manually.</p>
+    <label class="gentle"><input id="gentle" type="checkbox"> Reduced CPU usage</label>
+    <div class="actions"><button id="start" disabled>Start on this device</button><button id="stop" disabled>Stop</button></div>
+    <p class="quiet" id="bounded">Uses CPU and battery for up to 55 seconds per start. Stops when hidden. Stop sooner if the device gets warm.</p>
+    <p class="quiet" id="continuous" hidden>Uses CPU and battery until Stop. Hiding the app pauses work. Stop if the device gets warm. Proofs already sent may still finalize. The paired wallet confirms rewards.</p>
+    <div id="result" hidden><label id="output-title">Decimal proof</label><output id="proof" tabindex="-1"></output>
+      <p id="return"></p></div>
+  </section>
+  <footer><b>50 years · 25 eras · 105,192 slots each</b>The maximum starts at 3,802.570652 OTH per proof and halves every two UTC calendar years. New funds open about every ten minutes. Unused funds carry over until the schedule ends. Only finalized claims earn test OTH. The payout can be smaller. This tool cannot sign transactions.</footer>
+  <details class="licenses"><summary>Version 0.11.0 · Build 18 · Licenses</summary><pre>@NOTICES@</pre></details>
+</main>
+<script>@SCRIPT@</script>
+</body>
+</html>

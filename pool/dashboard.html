@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080f1e">
+  <title>Mining pool · Orethium</title>
+  <link rel="icon" href="/oth.png">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><img src="/oth.png" width="38" height="38" alt="">Orethium</div>
+    <div class="controls">
+      <span id="status" role="status">Connecting</span>
+      <button id="refresh" type="button"><i data-icon="refresh-cw"></i>Refresh</button>
+    </div>
+  </header>
+  <div class="row title"><h1>Mining pool</h1><span class="tag"><i data-icon="lock"></i>Read only</span></div>
+  <div id="warning" role="alert" hidden></div>
+  <section id="metrics" aria-label="Pool totals">
+    <article><h2><i data-icon="cpu"></i>Enrolled workers</h2><strong id="workers">—</strong><small>Enabled credentials</small></article>
+    <article><h2><i data-icon="layers-3"></i>Rounds</h2><strong id="total">—</strong><small id="roundsPaid">All rounds</small></article>
+    <article><h2><i data-icon="clock-3"></i>To distribute</h2><strong id="pending">—</strong><small>Claimed OTH</small></article>
+    <article><h2><i data-icon="coins"></i>Paid to workers</h2><strong id="paid">—</strong><small>Settled OTH</small></article>
+  </section>
+  <div class="grid">
+    <section class="panel history">
+      <div class="row"><h2><i data-icon="history"></i>Round history</h2><span id="page"></span></div>
+      <div id="rounds" aria-label="Choose a round"></div>
+      <nav aria-label="Round history pages">
+        <button id="newer" disabled><i data-icon="arrow-left"></i>Newer</button>
+        <button id="older" disabled>Older<i data-icon="arrow-right"></i></button>
+      </nav>
+      <div class="guide">
+        <h2><i data-icon="book-open"></i>Reading a round</h2>
+        <p><b>Work</b> · A ticket assigns one worker a range of 65,536 candidates. The pool checks every submitted share before counting it.</p>
+        <p><b>Shares</b> · Bars compare accepted shares with the highest count on this page. They do not measure time left to win.</p>
+        <p><b>Payout</b> · A winning proof closes the round. Workers split the reward by weighted work units, grouped by receiving address.</p>
+      </div>
+    </section>
+    <section class="panel details">
+      <div class="row"><h2><i data-icon="receipt-text"></i>Settlement</h2><span id="phase" hidden></span></div>
+      <div id="waiting"></div>
+      <div id="record" hidden>
+        <div id="selection" class="row"></div>
+        <p class="note" id="explain"></p>
+        <dl>
+          <div><dt>Network target</dt><dd id="networkBits"></dd></div>
+          <div><dt>Verified shares</dt><dd id="shares"></dd></div>
+          <div><dt>Work units</dt><dd id="units"></dd></div>
+          <div><dt>Tickets returned</dt><dd id="tickets"></dd></div>
+          <div><dt>Claimed reward</dt><dd id="amount"></dd></div>
+        </dl>
+        <div class="receipts" id="receipts"></div>
+        <details><summary>Round ID</summary><code id="roundId"></code></details>
+      </div>
+    </section>
+  </div>
+  <section class="panel weights" aria-label="Share credit table">
+    <h2><i data-icon="cpu"></i>Share difficulty</h2>
+    <div class="bands">
+      <div><small>13 bits</small><b>1 unit</b><progress value="1" max="8" aria-label="One payout unit"></progress></div>
+      <div><small>14 bits</small><b>2 units</b><progress value="2" max="8" aria-label="Two payout units"></progress></div>
+      <div><small>15 bits</small><b>4 units</b><progress value="4" max="8" aria-label="Four payout units"></progress></div>
+      <div><small>16 bits</small><b>8 units</b><progress value="8" max="8" aria-label="Eight payout units"></progress></div>
+    </div>
+    <details><summary>How payouts are calculated</summary>
+      <p>The pool sets a target before assigning each ticket. Every accepted share earns the units shown above. Harder shares occur less often. A winning share must also meet the selected round’s network target of 18 to 22 bits.</p>
+      <p>After the payout, ask the operator for a signed round receipt. Check it against the claim and payout transactions with the offline pool tools.</p>
+    </details>
+  </section>
+  <section class="panel meta">
+    <h2><i data-icon="network"></i>Local devnet</h2>
+    <div><span id="source">Checking Explorer…</span><span id="sync">Updates every 5 seconds</span></div>
+    <details><summary>Network ID</summary><code id="network"></code></details>
+  </section>
+  <footer>Test OTH only · 0% pool fee · Proportional payouts · No work starts here</footer>
+</main>
+</body>
+</html>
