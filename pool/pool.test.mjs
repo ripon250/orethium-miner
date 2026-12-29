@@ -1,3 +1,4 @@
+import {fixtureValue} from '../tools/fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -47,15 +48,15 @@ test('credential files are exclusive and failed rotation keeps the previous work
     pool.enrollFile('desk',a,path);
     const first=readFileSync(path,'utf8'),{token}=JSON.parse(first);
     assert.equal(pool.status(token).payout,a);
-    assert.throws(()=>pool.enrollFile('desk',b,other),/immutable/);
+    assert.throws(()=>fixtureValue(pool).enrollFile('desk',b,other),/immutable/);
     assert(!existsSync(other),'An invalid address must not leave an empty credential file');
-    assert.throws(()=>pool.enrollFile('desk',a,path),{code:'EEXIST'});
-    assert.throws(()=>pool.enrollFile('desk',a,join(temp.path,'missing','worker.json')),{code:'ENOENT'});
+    assert.throws(()=>fixtureValue(pool).enrollFile('desk',a,path),{code:'EEXIST'});
+    assert.throws(()=>fixtureValue(pool).enrollFile('desk',a,join(temp.path,'missing','worker.json')),{code:'ENOENT'});
     pool.close();pool=coordinator(temp.path,node);
     assert.equal(readFileSync(path,'utf8'),first);
     assert.equal(pool.status(token).payout,a);
     pool.enrollFile('desk',a,other);
-    assert.throws(()=>pool.status(token),/authentication/);
+    assert.throws(()=>fixtureValue(pool).status(token),/authentication/);
     assert.equal(pool.status(JSON.parse(readFileSync(other,'utf8')).token).payout,a);
   }finally{pool?.close();temp.remove()}
 });
@@ -81,7 +82,7 @@ test('worker status accepts finalized ledger IDs and preserves the lowercase rou
     status.round=status.round.toUpperCase();
     await assert.rejects(client.status(),/Unexpected pool status/);
     status.round=status.round.toLowerCase();
-    status.paymentId=status.paymentId.toLowerCase();
+    status.paymentId=fixtureValue(status.paymentId).toLowerCase();
     await assert.rejects(client.status(),/Unexpected pool status/);
   }finally{await http.close()}
 });
@@ -119,7 +120,7 @@ test('continuous worker crosses rounds and waits for settlement, but never resen
   let assigned=0,submitted=0;
   const mock={
     job:async()=>++assigned===1?first:second,
-    submit:async packet=>{
+    submit:async (packet)=>{
       if(++submitted===1){
         assert.equal(packet.round,first.round);
         return {shareBits:13,solution:packet.shares.at(-1)};
@@ -145,7 +146,7 @@ test('foreground consent, roster pin and wait signals protect pool sessions',asy
     const path=join(tmp.path,'desk.json'),password=credential();
     await initialize(tmp.path,node,password);
     pool=coordinator(tmp.path,node);
-    assert.throws(()=>pool.reviewAutomatic(),/enrollments/);
+    assert.throws(()=>fixtureValue(pool).reviewAutomatic(),/enrollments/);
     pool.enrollFile('desk',a,path);
     const worker=JSON.parse(readFileSync(path,'utf8'));
     for(const [script,action,arg,input] of [['operator','auto',tmp.path,'AUTO PAY'],['worker','run',path,'MINE']]){
@@ -192,30 +193,30 @@ test('worker revocation, loopback isolation, round expiry and stale tickets',asy
     const client=workerClient(left,http.url);
     const ticket=await client.job();
     assert.deepEqual(await client.job(),ticket);
-    await assert.rejects(()=>workerClient({...left,network:'3'.repeat(64)},http.url).job(),/enrollment/);
+    await assert.rejects(()=>workerClient({...left,network:'3'.repeat(64)},fixtureValue(http).url).job(),/enrollment/);
     assert.throws(()=>workerClient(left,'http://192.0.2.1:9001'),/loopback/);
-    const post=headers=>fetch(http.url+'/v1/job',{method:'POST',body:'{}',
+    const post=(headers)=>fetch(fixtureValue(http).url+'/v1/job',{method:'POST',body:'{}',
       headers:{'content-type':'application/json',authorization:'Bearer '+left.token,...headers}});
     assert.equal((await post({origin:'http://example.invalid'})).status,403);
     assert.equal((await post({authorization:'Bearer '+credential()})).status,401);
     const packet={round:ticket.round,start:ticket.start,shares:[]};
     const right=pool.enroll('right',b);
-    await assert.rejects(()=>pool.submit(right.token,packet),/assignment/);
-    await assert.rejects(()=>pool.submit(left.token,{...packet,shares:[65536]}),/range/);
+    await assert.rejects(()=>fixtureValue(pool).submit(right.token,packet),/assignment/);
+    await assert.rejects(()=>fixtureValue(pool).submit(left.token,{...packet,shares:[65536]}),/range/);
     const level=classify(ticket);
     let invalid=0;
     while(level(invalid))invalid++;
-    await assert.rejects(()=>pool.submit(left.token,{...packet,shares:[invalid]}),/Invalid share/);
+    await assert.rejects(()=>fixtureValue(pool).submit(left.token,{...packet,shares:[invalid]}),/Invalid share/);
     state.height++;
     state.epoch++;
-    await assert.rejects(()=>pool.submit(left.token,packet),/Stale/);
+    await assert.rejects(()=>fixtureValue(pool).submit(left.token,packet),/Stale/);
     assert.notEqual((await client.job()).round,ticket.round);
-    assert.equal(pool.report(ticket.round).latest.phase,'expired');
-    assert.throws(()=>pool.enroll('left',b),/immutable/);
+    assert.equal(fixtureValue(pool.report(ticket.round).latest).phase,'expired');
+    assert.throws(()=>fixtureValue(pool).enroll('left',b),/immutable/);
     pool.revoke('left');
     await assert.rejects(()=>client.job(),/authentication/);
     state.network='3'.repeat(64);
-    await assert.rejects(()=>pool.job(right.token),/network mismatch/);
+    await assert.rejects(()=>fixtureValue(pool).job(right.token),/network mismatch/);
     const closing=http.close(),repeated=http.close();
     await Promise.all([closing,repeated]);
     assert.equal(closing,repeated);
@@ -236,10 +237,10 @@ test('four local validators confirm a pool claim and a single recoverable hybrid
     await assert.rejects(()=>initialize(dir,node,password),/fresh/);
     pool=coordinator(dir,node);
     const accounts=[generateFastWallet().address,generateFastWallet().address];
-    const tokens=accounts.map((addr,i)=>pool.enroll('desk'+i,addr));
+    const tokens=accounts.map((addr,i)=>fixtureValue(pool).enroll('desk'+i,addr));
     assert(!readFileSync(join(dir,'pool.sqlite')).includes(tokens[0].token));
     http=await serve(pool,0);
-    const workers=tokens.map(c=>workerClient(c,http.url));
+    const workers=tokens.map(c=>workerClient(c,fixtureValue(http).url));
     const tickets=await Promise.all(workers.map(w=>w.job()));
     assert.notEqual(tickets[0].start,tickets[1].start);
     let round=tickets[0].round, solution, attempts=0;
@@ -267,39 +268,39 @@ test('four local validators confirm a pool claim and a single recoverable hybrid
     }
     assert(validProof(round,solution));
     await assert.rejects(()=>workers[0].job(),/settlement/);
-    await assert.rejects(()=>pool.settle(round,credential()),/authenticate/);
-    assert.equal(pool.report().latest.phase,'won');
+    await assert.rejects(()=>fixtureValue(pool).settle(round,credential()),/authenticate/);
+    assert.equal(fixtureValue(pool.report().latest).phase,'won');
     await http.close();http=null;
     const submit=node.submit.bind(node);
     node.submit=async txs=>{await submit(txs);throw Error('Test dropped the commit acknowledgment')};
     await assert.rejects(pool.reviewAutomatic().run(password,AbortSignal.timeout(15000)),/acknowledgment/);
-    assert.throws(()=>pool.reviewAutomatic(),/Unresolved/);
+    assert.throws(()=>fixtureValue(pool).reviewAutomatic(),/Unresolved/);
     pool.close();
     pool=coordinator(dir,node);
     const getBlock=node.block.bind(node);
     node.block=async height=>({...await getBlock(height),votes:[]});
-    await assert.rejects(()=>pool.settle(round,password),/quorum/);
+    await assert.rejects(()=>fixtureValue(pool).settle(round,password),/quorum/);
     node.block=getBlock;
     const claim=(await pool.settle(round,password)).latest;
-    assert.equal(claim.phase,'claimed');
-    assert.throws(()=>pool.reviewAutomatic(),/Unresolved/);
-    assert.equal(claim.actualReward,MINING_REWARD);
-    assert.equal(claim.payments.length,2);
-    assert.equal(claim.payments.reduce(add,0),claim.actualReward);
-    await assert.rejects(()=>pool.settle(round,password,credential()),/digest/);
-    await assert.rejects(()=>pool.settle(round,password,claim.approval),/acknowledgment/);
-    assert.throws(()=>pool.reviewAutomatic(),/Unresolved/);
+    assert.equal(fixtureValue(claim).phase,'claimed');
+    assert.throws(()=>fixtureValue(pool).reviewAutomatic(),/Unresolved/);
+    assert.equal(fixtureValue(claim).actualReward,MINING_REWARD);
+    assert.equal(fixtureValue(claim).payments.length,2);
+    assert.equal(fixtureValue(claim).payments.reduce(add,0),fixtureValue(claim).actualReward);
+    await assert.rejects(()=>fixtureValue(pool).settle(round,password,credential()),/digest/);
+    await assert.rejects(()=>fixtureValue(pool).settle(round,password,fixtureValue(claim).approval),/acknowledgment/);
+    assert.throws(()=>fixtureValue(pool).reviewAutomatic(),/Unresolved/);
     pool.close();pool=coordinator(dir,node);
-    const final=(await pool.settle(round,password,claim.approval)).latest;
-    assert.equal(final.phase,'paid');
-    assert.deepEqual((await pool.settle(round,password,claim.approval)).latest,final);
+    const final=(await pool.settle(round,password,fixtureValue(claim).approval)).latest;
+    assert.equal(fixtureValue(final).phase,'paid');
+    assert.deepEqual((await pool.settle(round,password,fixtureValue(claim).approval)).latest,final);
     const status=await node.status();
     assert.equal(status.height,2);
-    assert.equal(status.emission.mined,claim.actualReward);
+    assert.equal(status.emission.mined,fixtureValue(claim).actualReward);
     assert.equal((await node.account(from)).balance,0);
-    for(const p of claim.payments)assert.equal((await node.account(p.to)).balance,p.amount);
-    assert.equal((await node.receipt(claim.claimId)).tx.action.network,network);
-    assert.equal((await node.receipt(final.paymentId)).tx.action.type,'multiTransfer');
+    for(const p of fixtureValue(claim).payments)assert.equal((await node.account(p.to)).balance,p.amount);
+    assert.equal((await node.receipt(fixtureValue(claim).claimId)).tx.action.network,network);
+    assert.equal((await node.receipt(fixtureValue(final).paymentId)).tx.action.type,'multiTransfer');
     assert.equal(status.emission.canMine,false);
     await assert.rejects(pool.job(tokens[1].token),/No mining budget/);
     console.log(JSON.stringify({scope:'Isolated local dual-signature pool',workers:2,attempts,solution,

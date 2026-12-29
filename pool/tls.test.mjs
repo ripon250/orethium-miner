@@ -1,3 +1,4 @@
+import {fixtureValue} from '../tools/fixture.mjs';
 // Local disposable PKI only. No service in this file listens outside IPv4 loopback.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,7 +60,7 @@ test('pool mutual TLS requires the worker-specific leaf, pin, CA and enrollment 
     await assert.rejects(left.job(),{code:'OTH_POOL_WAIT',retryAfter:601});
     emission.canMine=true;
     await assert.rejects(()=>left.submit(a),/pool share result/);
-    await assert.rejects(()=>workerClient({...a,payout:bob},http.url,f.client).status(),/mismatch/);
+    await assert.rejects(()=>workerClient({...a,payout:bob},fixtureValue(http).url,f.client).status(),/mismatch/);
     const first=await left.job();
     assert.notEqual(first.start,(await right.job()).start);
     const score=classify(first),shares=[];
@@ -67,15 +68,15 @@ test('pool mutual TLS requires the worker-specific leaf, pin, CA and enrollment 
     assert.equal((await left.submit({round:first.round,start:first.start,shares})).accepted,shares.length);
     assert.equal((await left.status()).shares,shares.length);
     // A second valid worker cannot present the first worker's credential.
-    await assert.rejects(()=>workerClient({...b,token:a.token},http.url,f.bob).job(),/401/);
-    await assert.rejects(()=>workerClient({...a,token:random()},http.url,f.client).job(),/401/);
+    await assert.rejects(()=>workerClient({...b,token:a.token},fixtureValue(http).url,f.bob).job(),/401/);
+    await assert.rejects(()=>workerClient({...a,token:random()},fixtureValue(http).url,f.client).job(),/401/);
     const wrong=f.profile('badpin',1,{...f.worker,serverSHA256:random()});
-    await assert.rejects(()=>workerClient(a,http.url,wrong).job(),/transport/);
+    await assert.rejects(()=>workerClient(a,fixtureValue(http).url,wrong).job(),/transport/);
     const foreign=f.profile('foreign',1,f.worker,f.other);
-    await assert.rejects(()=>workerClient(a,http.url,foreign).job(),/transport/);
+    await assert.rejects(()=>workerClient(a,fixtureValue(http).url,foreign).job(),/transport/);
     // A trusted TLS server alone is insufficient. This client has no certificate.
     await assert.rejects(new Promise((resolve,reject)=>{
-      const req=request(http.url+'/v1/job',{method:'POST',agent:false,ca:readFileSync(join(f.dir,'ca.pem')),
+      const req=request(fixtureValue(http).url+'/v1/job',{method:'POST',agent:false,ca:readFileSync(join(f.dir,'ca.pem')),
         minVersion:'TLSv1.3',ecdhCurve:GROUP,ciphers:CIPHER,...{ALPNProtocols:['http/1.1']},
         rejectUnauthorized:true,signal:AbortSignal.timeout(4000),
         headers:{'content-type':'application/json',authorization:'Bearer '+a.token}},resolve);
@@ -85,8 +86,8 @@ test('pool mutual TLS requires the worker-specific leaf, pin, CA and enrollment 
     await assert.rejects(()=>left.status(),/401/);
     assert.equal((await right.status()).payout,bob);
 
-    assert.throws(()=>workerClient(a,http.url),/loopback/);
-    assert.throws(()=>workerClient(b,http.url,f.client),/TLS profile/);
+    assert.throws(()=>workerClient(a,fixtureValue(http).url),/loopback/);
+    assert.throws(()=>workerClient(b,fixtureValue(http).url,f.client),/TLS profile/);
     for(const url of [http.url+'/path',http.url+'?query',http.url.replace('https:','http:'),
         http.url.replace('//','//user@'),'https://0.0.0.0:443','https://127.0.0.1:0'])
       assert.throws(()=>workerClient(a,url,f.client),/TLS profile/);
@@ -101,8 +102,8 @@ test('pool mutual TLS requires the worker-specific leaf, pin, CA and enrollment 
     }
     const mismatch=f.profile('mismatch',1,f.worker);
     copyFileSync(join(f.dir,'2-key.pem'),join(mismatch,'key.pem'));
-    assert.throws(()=>workerClient(a,http.url,mismatch),/TLS profile/);
+    assert.throws(()=>workerClient(a,fixtureValue(http).url,mismatch),/TLS profile/);
     writeFileSync(join(mismatch,'transport.json'),Buffer.alloc(131073));
-    assert.throws(()=>workerClient(a,http.url,mismatch),/TLS profile/);
+    assert.throws(()=>workerClient(a,fixtureValue(http).url,mismatch),/TLS profile/);
   }finally{await http?.close();pool.close()}
 });

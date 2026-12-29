@@ -2,9 +2,9 @@
 
 The same foreground worker accepts solo wallet jobs and pool tickets on desktops, Android and iOS. No miner starts when the app opens. Work consumes CPU and battery. Stop if the device gets warm.
 
-## Verify build 21 before pairing
+## Verify build 22 before pairing
 
-On a trusted computer, keep the signed `Orethium-0.11.0-Builds.json` in the same directory as your download. From a trusted source checkout with the independently confirmed key pin, run `node tools/verify-downloads.mjs ../downloads Orethium-Miner-0.11.0-Offline.html`. Replace the directory and file name for other packages. The miner's Licenses panel shows build 21. For Android, check the installed package's build code and verify the signing identity before updating.
+On a trusted computer, keep the signed `Orethium-0.11.0-Builds.json` in the same directory as your download. From a trusted source checkout with the independently confirmed key pin, run `node tools/verify-downloads.mjs ../downloads Orethium-Miner-0.11.0-Offline.html`. Replace the directory and file name for other packages. The miner's Licenses panel shows build 22. For Android, check the installed package's build code and verify the signing identity before updating.
 
 Compare the full network ID and reward address with the local wallet before starting work. The totals on a paired device come from the wallet relay. Confirm a reward against its receipt in the wallet or explorer before relying on it.
 
@@ -20,9 +20,9 @@ Only `http://127.0.0.1:<port>/api/mining/worker` receives requests. Pairing incl
 
 ## Desktop and pool workers
 
-Open `phone.html` in a browser or double-click `Start-Miner.cmd` on Windows. The desktop layout puts job input and status side by side. Use the main node's Mining page for solo GPU or CPU work. For a direct terminal connection to a test pool use `node pool/worker.mjs run <worker-file>` in the project root. Type `MINE` once to continue across work ranges and rounds. Press Ctrl+C to stop. The pool operator can authorize automatic settlement in a separate terminal using the [operator guide](https://github.com/ripon250/orethium/blob/v0.11.0-dev.21/pool/README.md).
+Open `phone.html` in a browser or double-click `Start-Miner.cmd` on Windows. The desktop layout puts job input and status side by side. Use the main node's Mining page for solo GPU or CPU work. For a direct terminal connection to a test pool use `node pool/worker.mjs run <worker-file>` in the project root. Type `MINE` once to continue across work ranges and rounds. Press Ctrl+C to stop. The pool operator can authorize automatic settlement in a separate terminal using the [operator guide](https://github.com/ripon250/orethium/blob/v0.11.0-dev.22/pool/README.md).
 
-For an offline pool job export a public `OTH-POOL-1` ticket for 13-bit shares or an `OTH-POOL-2` ticket for 14–16 bit shares. Load its JSON into the app, confirm the pool account, worker name, payout address and network, and press **Start on this device**. Copy the full returned JSON packet to the desktop worker. Never transfer the operator key or worker credential to the phone. The [operator guide](https://github.com/ripon250/orethium/blob/v0.11.0-dev.21/pool/README.md) explains enrollment, assignment, result submission and reward reconciliation. A ticket covers 65,536 candidates and ends at the first network proof or the end of the range. The device may find shares without finding a full proof. The pool operator controls the final payout.
+For an offline pool job export a public `OTH-POOL-1` ticket for 13-bit shares or an `OTH-POOL-2` ticket for 14–16 bit shares. Load its JSON into the app, confirm the pool account, worker name, payout address and network, and press **Start on this device**. Copy the full returned JSON packet to the desktop worker. Never transfer the operator key or worker credential to the phone. The [operator guide](https://github.com/ripon250/orethium/blob/v0.11.0-dev.22/pool/README.md) explains enrollment, assignment, result submission and reward reconciliation. A ticket covers 65,536 candidates and ends at the first network proof or the end of the range. The device may find shares without finding a full proof. The pool operator controls the final payout.
 
 ## Distribution limits
 
@@ -65,7 +65,7 @@ The default mode uses one foreground JavaScript task with short work intervals o
 
 ## Protocol and checks
 
-The UTF-8 `OTH-WORK-1` JSON object requires `format`, `network`, `from`, `nonce` and `epoch`. Wallet and pool jobs may also include `networkBits` from 19 through 22. Omission means 18. The network is 64 lowercase hexadecimal digits. The mixed-case OTH address must match the browser client's checksum. Nonce starts at 1 and epoch at 0. The client uses the local node's SHA-256 work format and checks the required leading zero bits. The network target and the lower pool share target are separate. A share below the network target will never end a search early. See [the shared ledger verifier](https://github.com/ripon250/orethium/blob/v0.11.0-dev.21/ledger/mining.mjs), [the phone implementation](proof.js) and [the interoperability tests](proof.test.mjs).
+The UTF-8 `OTH-WORK-1` JSON object requires `format`, `network`, `from`, `nonce` and `epoch`. Wallet and pool jobs may also include `networkBits` from 19 through 22. Omission means 18. The network is 64 lowercase hexadecimal digits. The mixed-case OTH address must match the browser client's checksum. Nonce starts at 1 and epoch at 0. The client uses the local node's SHA-256 work format and checks the required leading zero bits. The network target and the lower pool share target are separate. A share below the network target will never end a search early. See [the shared ledger verifier](https://github.com/ripon250/orethium/blob/v0.11.0-dev.22/ledger/mining.mjs), [the phone implementation](proof.js) and [the interoperability tests](proof.test.mjs).
 
 Run the following from the repository root with the locked Node.js dependencies installed. The browser check also needs Google Chrome. Supply `--save` to replace `evidence/phone.json` after a passing browser run.
 

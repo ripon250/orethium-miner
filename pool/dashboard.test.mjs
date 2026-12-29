@@ -1,3 +1,4 @@
+import {fixtureValue} from '../tools/fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -42,7 +43,7 @@ test('dashboard reads an initialized pool without its signer and requires an opt
     await assert.rejects(startDashboard(dir,{port:0,node:'http://192.0.2.1:9001'}),/loopback/);
     source=await serveStatus(mockNode());
     app=await startDashboard(dir,{port:0,node:source.url,expectedNetwork:node.network});
-    const req=(path,opts)=>fetch(app.url+path,opts);
+    const req=(path,opts)=>fetch(fixtureValue(app).url+path,opts);
     const response=await req('/api/rounds');
     assert.equal(response.status,200);
     const value=await response.json();
@@ -58,7 +59,7 @@ test('dashboard reads an initialized pool without its signer and requires an opt
     for(const path of ['/','/dashboard.css','/dashboard.js','/oth.png','/medium.woff2','/regular.woff2','/icons.js','/web/icons.js']){
       const item=await req(path);
       assert.equal(item.status,200);
-      assert.match(item.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+      assert.match(fixtureValue(item.headers.get('content-security-policy')),/frame-ancestors 'none'/);
       await item.arrayBuffer();
     }
     assert.deepEqual(readFileSync(join(dir,'pool.sqlite')),initial);
@@ -80,7 +81,7 @@ test('pool snapshots paginate real coordinator jobs and never publish worker ide
     source=await serveStatus(node);
     app=await startDashboard(dir,{port:0,node:source.url});
     const snapshot=async(query='')=>{
-      const response=await fetch(app.url+'/api/rounds'+query);
+      const response=await fetch(fixtureValue(app).url+'/api/rounds'+query);
       assert.equal(response.status,200);
       const text=await response.text();
       for(const secret of [worker.worker,worker.token,worker.payout,identity.pool,'fake-signature'])
@@ -101,7 +102,7 @@ test('pool snapshots paginate real coordinator jobs and never publish worker ide
     assert.equal(recent.rounds[0].networkBits,22);
     assert.equal(recent.rounds[1].networkBits,18);
     assert.equal(recent.rounds[0].returned,1);
-    assert.deepEqual(older.rounds.map(r=>r.number),[2,1]);
+    assert.deepEqual(older.rounds.map((r)=>r.number),[2,1]);
     assert.equal(older.next,null);
     assert.equal(recent.stats.enrolled,1);
     pool.revoke(worker.worker);
@@ -142,14 +143,14 @@ test('dashboard recognizes the original 18 bit layout and a live difficulty tabl
     fixture.exec('DROP TABLE work_targets');
     source=await serveStatus(node);
     app=await startDashboard(dir,{port:0,node:source.url});
-    const snapshot=async()=>fetch(app.url+'/api/rounds');
+    const snapshot=async()=>fetch(fixtureValue(app).url+'/api/rounds');
     assert.equal((await (await snapshot()).json()).rounds[0].networkBits,18);
     pool=coordinator(dir,node);
     node.epoch=1;
     node.networkBits=21;
     await pool.job(w.token);
     const rounds=(await (await snapshot()).json()).rounds;
-    assert.deepEqual(rounds.map(r=>r.networkBits),[21,18]);
+    assert.deepEqual(rounds.map((r)=>r.networkBits),[21,18]);
     assert.equal(rounds[1].id,ticket.round);
   }finally{fixture?.close();pool?.close();await app?.close();source?.close();temp.remove()}
 });

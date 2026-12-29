@@ -1,3 +1,4 @@
+import {fixtureValue} from '../tools/fixture.mjs';
 // Explicit interoperability rehearsal. Creates a fresh wallet and Suite 04
 // loopback network. Pairing capability and temporary keys never enter argv.
 import assert from 'node:assert/strict';
@@ -18,13 +19,13 @@ import {start} from '../server.mjs';
 
 if (!process.argv[2]) throw Error('Provide the locally built oth executable path');
 const cli=resolve(process.argv[2]), run=promisify(execFile);
-const cmd=(...args)=>run(cli,args,{windowsHide:true,timeout:60_000});
+const cmd=(...args:string[])=>run(cli,args,{windowsHide:true,timeout:60_000});
 const temp=mkdtempDisposableSync(join(tmpdir(),'oth-native-miner-'));
 const jobFile=join(temp.path,'work.json');
-const save=data=>writeFileSync(jobFile,JSON.stringify(data),{mode:0o600});
+const save=(data:unknown)=>writeFileSync(jobFile,JSON.stringify(data),{mode:0o600});
 // Opt-in, single synthetic batch on the existing WebGPU implementation.
 // No wallet credentials or live work are loaded in the browser.
-async function shaderCheck(vector) {
+async function shaderCheck(vector:{hex:string,start:number,count:number,bits:number}) {
   const {chromium}=await import('playwright-core');
   const shader=readFileSync(new URL('../web/gpu.js',import.meta.url));
   const host=createServer((req,res)=>{
@@ -64,7 +65,7 @@ const job={
   format:'OTH-WORK-1',network:'1'.repeat(64),
   from:'OTHWwI4cOsWgJp7KsWr5PxUyIfYo4JyX64sUnYhFuErC7fKy7WuAuNqHsRbLg',nonce:1,epoch:0,
 };
-let server,child;
+let server:Awaited<ReturnType<typeof start>>|undefined,child:import('node:child_process').ChildProcess|undefined;
 try {
   const proof=async (workers: number)=>JSON.parse((await cmd('proof',jobFile,String(workers))).stdout);
   const round=miningChallenge(job.network,job.from,job.nonce,job.epoch);
@@ -95,6 +96,7 @@ try {
     password:randomBytes(32).toString('hex'),hybridValidators:4});
   const rpc=new Orethium(server.url), owner=generateEnvelopeWallet(4);
   const {network,genesis,validatorSuite}=await rpc.status();
+  assert(genesis);
   assert.equal(validatorSuite,4);
   await rpc.faucet(owner.address);
   const {id,token}=await rpc.request('mining/session',{op:'open',from:owner.address});
@@ -125,7 +127,7 @@ try {
   /** @returns {Promise<import('../sdk/index.mjs').Action>} */
   async function pollCandidate(nonce: number):Promise<import('../sdk/index.mjs').Action> {
     const until=Date.now()+25_000;
-    while(Date.now()<until && child.exitCode===null) {
+    while(Date.now()<until && fixtureValue(child).exitCode===null) {
       const {job:next,solution}=await rpc.request('mining/session',{op:'poll',id,claims:0,earned:0});
       if(next && solution!==null){
         assert.equal(next.network,network);

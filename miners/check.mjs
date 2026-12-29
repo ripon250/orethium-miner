@@ -1,4 +1,4 @@
-/// <reference path="../wallets/platform.d.ts" />
+import {fixtureValue} from '../tools/fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -98,19 +98,19 @@ async function pairedRun() {
     mode='mismatch';
     await client.click('#start');
     await client.waitForSelector('#issue:visible');
-    assert.match(await client.textContent('#issue'),/does not match/);
+    assert.match(fixtureValue(await client.textContent('#issue')),/does not match/);
     mode='expired';
     await client.click('#start');
     await client.waitForSelector('#issue:visible');
     assert.equal(await client.textContent('#issue'),'Pair expired');
     mode='hanging';
     await client.click('#start');
-    await client.evaluate(()=>window.othThermal('hot'));
+    await client.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('hot')});
     assert.equal(await client.textContent('#state'),'Thermal pause');
-    await client.evaluate(()=>window.othThermal('nominal'));
+    await client.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('nominal')});
     assert(await client.isDisabled('#stop'));
     await client.click('#start');
-    await client.evaluate(()=>window.stopOthWork());
+    await client.evaluate(()=>{if(!window.stopOthWork)throw Error('Missing stop hook');window.stopOthWork()});
     assert.equal(await client.textContent('#state'),'Paused while hidden');
     assert(await client.isDisabled('#stop'));
     for(const width of [320,390,768,920,1440]) {
@@ -144,7 +144,7 @@ try {
   const badge = readFileSync(new URL('../web/assets/oth.png',import.meta.url));
   assert.equal(createHash('sha256').update(badge).digest('hex'),'18d5ca705e4f2d1ca0dbfedfe716139f786ffa3ddccebcb2b76c67aa6951cd2f');
   const prefix = 'data:image/png;base64,';
-  const expectedLogo = prefix + badge.toString('base64').match(/.{1,110}/g).join('\n');
+  const expectedLogo = prefix + fixtureValue(badge.toString('base64').match(/.{1,110}/g)).join('\n');
   const source = readFileSync(url,'utf8');
   const position = source.indexOf(prefix);
   assert(position>=0 && position===source.lastIndexOf(prefix) && source.startsWith('src="'+expectedLogo+'"',position-5),
@@ -155,12 +155,12 @@ try {
     return img.getAttribute('src');
   });
   assert(logo===expectedLogo,'Unexpected miner logo or wrapping');
-  assert.match(await page.textContent('footer'), /50 years · 25 eras · 105,192 slots each/);
-  assert.match(await page.textContent('footer'), /3,802\.570652 OTH/);
+  assert.match(fixtureValue(await page.textContent('footer')), /50 years · 25 eras · 105,192 slots each/);
+  assert.match(fixtureValue(await page.textContent('footer')), /3,802\.570652 OTH/);
   assert(await page.isDisabled('#start'));
   await page.fill('#request','{}');
   await page.click('#check');
-  assert.match(await page.textContent('#message'),/OTH-WORK-1/);
+  assert.match(fixtureValue(await page.textContent('#message')),/OTH-WORK-1/);
   await page.fill('#request',request);
   await page.click('#check');
   assert.equal(await page.textContent('#recipient'),data.from);
@@ -178,7 +178,7 @@ try {
   });
   await page.setInputFiles('#file',{name:'slow.json',mimeType:'application/json',buffer:Buffer.from(request)});
   await page.waitForFunction(()=>'finishRead' in window && typeof window.finishRead==='function');
-  await page.evaluate(()=>{window.othThermal('hot');window.othThermal('nominal')});
+  await page.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('hot');window.othThermal('nominal')});
   for(const id of ['start','check','request','file','clear'])assert(await page.isDisabled('#'+id),'Disabled during import: '+id);
   await page.evaluate(()=>{
     if (!('finishRead' in window) || typeof window.finishRead!=='function') throw Error('File read did not start');
@@ -203,14 +203,14 @@ try {
       outboundHttpRequests:0,sha256:createHash('sha256').update(readFileSync(url)).digest('hex')}));
   }else{
   await page.check('#gentle');
-  await page.evaluate(()=>window.othThermal('hot'));
+  await page.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('hot')});
   assert(await page.isDisabled('#start'));
-  await page.evaluate(()=>window.othThermal('nominal'));
+  await page.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('nominal')});
   assert(await page.isDisabled('#stop'));
   await page.click('#start');
-  await page.evaluate(()=>window.othThermal('hot'));
+  await page.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('hot')});
   assert.equal(await page.textContent('#state'),'Thermal pause');
-  await page.evaluate(()=>window.othThermal('nominal'));
+  await page.evaluate(()=>{if(!window.othThermal)throw Error('Missing thermal hook');window.othThermal('nominal')});
   assert(await page.isDisabled('#stop'));
   await page.uncheck('#gentle');
   await page.click('#start');
@@ -246,7 +246,7 @@ try {
   assert.equal(await page.textContent('#attempts'),'0');
   await page.click('#start');
   await page.waitForSelector('#result:visible');
-  const result=JSON.parse(await page.textContent('#proof'));
+  const result=JSON.parse(fixtureValue(await page.textContent('#proof')));
   assert.equal(result.round,pooled.round);
   assert.equal(result.start,pooled.start);
   assert.equal(result.shares.at(-1),solution);
@@ -254,12 +254,12 @@ try {
   await page.fill('#request',JSON.stringify(variable));
   await page.click('#check');
   assert.equal(await page.textContent('#bits'),'22');
-  assert.match(await page.textContent('#worker'),/16-bit shares · 8× weight/);
+  assert.match(fixtureValue(await page.textContent('#worker')),/16-bit shares · 8× weight/);
   await page.click('#start');
   await page.waitForSelector('#result:visible');
-  const variableResult=JSON.parse(await page.textContent('#proof'));
+  const variableResult=JSON.parse(fixtureValue(await page.textContent('#proof')));
   assert(variableResult.shares.includes(solution));
-  assert.match(await page.textContent('#state'),/Range done/);
+  assert.match(fixtureValue(await page.textContent('#state')),/Range done/);
   for(const width of [320,390,768,920,1440]){
     await page.setViewportSize({width,height:850});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
